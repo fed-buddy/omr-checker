@@ -6883,5 +6883,116 @@ document.getElementById('subjSel').onchange=function(){SUBJ=this.value||'all';re
 subjRefresh();
 }catch(e){console.error('subjFilter',e)}})();
 </script>
+<style id="fbLayoutV2">
+/* ===== FedBuddy layout v2: balanced workspace on PC + mobile (CSS only; no logic touched) ===== */
+#ws26{box-sizing:border-box}
+#s1u26 .col26{display:flex;flex-direction:column;gap:18px;min-width:0}
+/* --- 1. container sizing --- */
+@media (min-width:900px){
+ #ws26,#fbFooter{width:94%;max-width:1120px;margin-left:auto;margin-right:auto}
+}
+@media (max-width:899px){
+ .wrap{padding:12px 12px 56px!important;overflow-x:hidden;overflow-x:clip}
+ #ws26,#fbFooter{width:100%;max-width:100%;margin-left:0;margin-right:0}
+ #ws26{overflow-x:hidden;overflow-x:clip}
+ #ws26 button,#ws26 .btns>*,#drawer26 button,#ws26 select,#drawer26 select,
+ #p-setup input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
+ #p-check input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]){min-height:44px}
+ #ws26 .tabs button{min-height:44px!important;height:44px}
+ input,select,textarea{font-size:16px!important}
+ #ws26 #spec26 input{min-height:40px!important}
+}
+/* --- 2. Answer Key: two columns on PC, one column on mobile --- */
+@media (min-width:768px){
+ #s1u26{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 32px;align-items:start}
+ #s1u26 .cta26{grid-column:1/-1}
+ #s1R{padding:16px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--bg) 45%,var(--panel))}
+ #s1u26 #key{min-height:230px}
+ #spec26{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:768px) and (max-width:1099px){#s1u26 .r2{grid-template-columns:1fr}}
+@media (min-width:900px){
+ #spec26{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ .tile26{padding:10px}
+ .tile26 small{white-space:normal;line-height:1.25;min-height:2.5em}
+}
+@media (max-width:767px){
+ #s1u26 .r2,#cust26{grid-template-columns:1fr}
+ #spec26{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+ .tile26 small{white-space:normal;line-height:1.25}
+ #s1u26 .col26{gap:16px}
+}
+/* --- 3. top info strip --- */
+#fbStrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;box-sizing:border-box;margin:0 0 14px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.4}
+#fbStrip[hidden]{display:none!important}
+#fbStrip .fs-school{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden}
+#fbStrip .fs-school b,#fbStrip .fs-teach b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#fbStrip .fs-teach{display:flex;align-items:center;gap:6px;min-width:0}
+#fbStrip small{color:var(--mute);font-size:12px;font-weight:600}
+#fbStrip .fs-lic{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:3px 12px 3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,#16a34a 16%,transparent);color:#15803d;border:1px solid color-mix(in srgb,#16a34a 35%,transparent)}
+#fbStrip .fs-lic:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#fbStrip .fs-lic.warn{background:color-mix(in srgb,#d97706 16%,transparent);color:#b45309;border-color:color-mix(in srgb,#d97706 38%,transparent)}
+#fbStrip .fs-lic.bad{background:color-mix(in srgb,#dc2626 14%,transparent);color:#b91c1c;border-color:color-mix(in srgb,#dc2626 35%,transparent)}
+html[data-pal="night"] #fbStrip .fs-lic{color:#4ade80}
+html[data-pal="night"] #fbStrip .fs-lic.warn{color:#fbbf24}
+html[data-pal="night"] #fbStrip .fs-lic.bad{color:#f87171}
+@media (max-width:599px){
+ #fbStrip{padding:9px 12px;gap:4px 10px}
+ #fbStrip .fs-school{flex:1 1 100%}
+ #fbStrip .fs-teach{flex:1 1 0}
+}
+/* --- 4. adaptive footer (light default, dark on Slate Night) --- */
+#fbFooter{background:#f1f5f9;color:#334155;border:1px solid rgba(180,83,9,.22);overflow-wrap:anywhere}
+#fbFooter b,#fbFooter a{color:#b45309}
+#fbFooter a:hover{color:#92400e}
+#fbFooter .fbSep{color:rgba(51,65,85,.4)}
+html[data-pal="night"] #fbFooter{background:#0b132b;color:#94a3b8;border-color:rgba(251,191,36,.18)}
+html[data-pal="night"] #fbFooter b,html[data-pal="night"] #fbFooter a{color:#fbbf24}
+html[data-pal="night"] #fbFooter a:hover{color:#fde68a}
+html[data-pal="night"] #fbFooter .fbSep{color:rgba(148,163,184,.45)}
+@media (max-width:899px){#fbFooter{margin-top:14px}}
+@media print{#fbFooter,#fbStrip{display:none!important}}
+</style>
+<script id="fbLayoutV2Js">
+(()=>{try{
+ const $=id=>document.getElementById(id);
+ let sp=false,st=false,n=0;
+ function split(){
+  const S=$('s1u26');if(!S)return false;if($('s1L'))return true;
+  const L=document.createElement('div'),R=document.createElement('div');
+  L.id='s1L';R.id='s1R';L.className=R.className='col26';
+  const ids=['specnone26','spec26','titlerow26','cust26'];
+  [...S.children].filter(c=>c.classList.contains('r2')||ids.includes(c.id)).forEach(c=>L.append(c));
+  const k=$('keysec26');if(k)R.append(k);
+  const cta=S.querySelector('.cta26');
+  S.insertBefore(L,cta);S.insertBefore(R,cta);return true}
+ function strip(){
+  const ws=$('ws26');if(!ws)return false;if($('fbStrip'))return true;
+  const d=document.createElement('div');d.id='fbStrip';d.setAttribute('role','status');d.hidden=true;
+  d.innerHTML='<span class="fs-school"><small>School</small><b></b></span><span class="fs-teach"><small>Teacher</small><b></b></span><span class="fs-lic"></span>';
+  ws.insertBefore(d,ws.firstChild);return true}
+ function upd(){
+  const d=$('fbStrip');if(!d)return;
+  let u=null;try{u=USER}catch(e){}
+  d.hidden=!u;if(!u)return;
+  let sch='';try{sch=(BRAND&&BRAND.name)||''}catch(e){}
+  if(!sch&&$('schName'))sch=$('schName').value||'';
+  const b=d.querySelectorAll('b'),pill=d.querySelector('.fs-lic');
+  const a=sch||'Not set',t=u.name||'—';
+  if(b[0].textContent!==a)b[0].textContent=a;
+  if(b[1].textContent!==t)b[1].textContent=t;
+  let c='warn',x='License —';
+  try{const s=licState();
+   if(s.mode==='full'){c='';x='License Active'}
+   else if(s.mode==='trial'){c='warn';x='Free trial · '+s.left+' left'}
+   else if(s.mode==='expired'){c='bad';x='License Expired'}
+   else{c='bad';x='License Locked'}
+  }catch(e){const q=($('licInfo')||{}).textContent||'';if(/^Licensed/.test(q)){c='';x='License Active'}}
+  if(pill.textContent!==x)pill.textContent=x;
+  const cl='fs-lic'+(c?' '+c:'');if(pill.className!==cl)pill.className=cl}
+ const tick=()=>{if(!sp)sp=split();if(!st)st=strip();upd();if(++n>40&&sp&&st)n=40};
+ tick();setInterval(()=>{try{tick()}catch(e){}},1200);
+}catch(e){console.error('fbLayoutV2',e)}})();
+</script>
 </body>
 </html>
