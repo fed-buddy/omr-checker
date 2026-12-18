@@ -2317,7 +2317,23 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
 }
 
 /* ---------- award list ---------- */
-const vis=()=>rows.filter(r=>!r.deleted&&(sel==='all'||scope21(r)===sel)&&(own==='all'||r.user===own));
+/* ---------- subject / exam filter (Results view + Exam history) ---------- */
+var SUBJ='all';
+const SUBJ_KNOWN=[['Computer Science',/\bcomputer\b/i],['Pakistan Studies',/pakistan\s*studies/i],['Islamic Studies',/islamic\s*studies|islamiat|islamyat/i],['General Science',/general\s*science/i],['Social Studies',/social\s*studies/i],['Mathematics',/\bmath(s|ematics)?\b/i],['Physics',/\bphysics\b/i],['Chemistry',/\bchemistry\b/i],['Biology',/\bbiology\b/i],['English',/\benglish\b/i],['Urdu',/\burdu\b/i],['Sindhi',/\bsindhi\b/i],['Geography',/\bgeography\b/i],['History',/\bhistory\b/i],['Economics',/\beconomics\b/i],['Statistics',/\bstatistics\b/i],['Accounting',/\b(accounting|accounts)\b/i],['Science',/\bscience\b/i]];
+function subjFromText(t){t=String(t==null?'':t).replace(/\s+/g,' ').trim();if(!t)return '';for(const [n,re] of SUBJ_KNOWN)if(re.test(t))return n;return t}
+function subjOf(r){const v=r&&r.subject&&String(r.subject).trim();return v?subjFromText(v):(subjFromText(r&&(r.examName||r.test))||'Untitled exam')}
+const subjKey=r=>subjOf(r).toLowerCase();
+function subjStamp(o){let s=subjFromText(o.test);if(!SUBJ_KNOWN.some(([n])=>n===s)){try{const pv=String($('preset25').value||'').split('|');if(pv.length===3){const m=pv[2].match(/^\S+\s+\([^)]+\)\s+(.*)$/),pr=m?m[1]:pv[2];if(pr)s=subjFromText(pr)}}catch(e){}}return s||'Untitled exam'}
+function subjRefresh(){
+ try{rows.forEach(r=>{if(r&&!r.subject)r.subject=subjOf(r)})}catch(e){}
+ const live=rows.filter(r=>!r.deleted&&(own==='all'||r.user===own)),m=new Map();
+ live.forEach(r=>{const k=subjKey(r),e=m.get(k);if(e)e.n++;else m.set(k,{n:1,l:subjOf(r)})});
+ if(SUBJ!=='all'&&!m.has(SUBJ))SUBJ='all';
+ const el=document.getElementById('subjSel');if(!el)return;
+ const list=[...m.entries()].sort((a,b)=>a[1].l.localeCompare(b[1].l)),sig=list.map(([k,e])=>k+':'+e.n).join('|')+'#'+SUBJ;
+ if(el.dataset.sig!==sig){el.innerHTML='<option value="all">All Exams / Subjects</option>'+list.map(([k,e])=>`<option value="${esc(k)}">${esc(e.l)} (${e.n})</option>`).join('');el.value=SUBJ;el.dataset.sig=sig}
+ const bar=document.getElementById('subjBar');if(bar)bar.style.display=list.length?'':'none'}
+const vis=()=>rows.filter(r=>!r.deleted&&(sel==='all'||scope21(r)===sel)&&(own==='all'||r.user===own)&&(SUBJ==='all'||subjKey(r)===SUBJ));
 let GSIG=null,RT=null;
 const gradeSig=c=>JSON.stringify([USER&&USER.id,c.title,c.mode,c.key.join(''),['B','C','D'].map(v=>(c.keys[v]||[]).join('')),c.mpq,c.neg,c.pass,c.fluid,c.pen,c.nq]);
 const renderSoon=()=>{clearTimeout(RT);RT=setTimeout(render,250)};
@@ -2325,7 +2341,7 @@ function render(){clearTimeout(RT);
  const c=cfg(),nm=names();
  DUPS=null;
  const os=$('ownSel');if(USER&&USER.role==='admin'){const nm2=[...new Map(rows.map(r=>[r.user,r.uname||'?'])).entries()];if(own!=='all'&&!nm2.some(x=>x[0]===own))own='all';os.innerHTML='<option value="all">All teachers</option>'+nm2.map(([i,n])=>`<option value="${esc(i)}">${esc(n)}</option>`).join('');os.value=own;os.classList.toggle('hide',nm2.length<2)}else{own='all';os.classList.add('hide')}
- const tests=[...new Set(rows.filter(r=>own==='all'||r.user===own).map(scope21))];if(sel!=='all'&&!tests.includes(sel))sel='all';
+ subjRefresh();const tests=[...new Set(rows.filter(r=>(own==='all'||r.user===own)&&(SUBJ==='all'||subjKey(r)===SUBJ)).map(scope21))];if(sel!=='all'&&!tests.includes(sel))sel='all';
  const ts=$('testSel');ts.innerHTML='<option value="all">All tests</option>'+tests.map(t=>`<option value="${esc(t)}">${esc(label21(rows.find(r=>scope21(r)===t)))}</option>`).join('');ts.value=sel;ts.classList.toggle('hide',!tests.length);
  status21();const seen={},seenN={};rows.forEach(r=>{if(r.roll&&!/\?/.test(r.roll)){const k=r.user+'|'+r.test+'|'+r.roll;seen[k]=(seen[k]||0)+1}if(r.name){const k=r.user+'|'+r.test+'|'+r.name.toLowerCase();seenN[k]=(seenN[k]||0)+1}});
  if(rows.some(r=>r.roll))rows.sort((a,b)=>String(a.roll).localeCompare(String(b.roll),undefined,{numeric:true}));else rows.sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -2604,7 +2620,7 @@ let writes21=Promise.resolve();
 function flush(){writes21=writes21.then(write21,write21);return writes21}
 async function write21(){clearTimeout(ptimer);const l=[...pend.values()];pend.clear();for(const r of l){if(FAILED.has(r)&&USER&&r.user===USER.id&&!rows.some(x=>x.uid===r.uid)){FAILED.delete(r);continue}if(typeof r.clean==='string'&&r.clean.startsWith('data:')){try{await imgPut(r.uid,dataUrlToBlob(r.clean));r.hasImg=true;delete r.clean}catch(e){console.error('image store',e)}} // if the picture cannot be moved it stays inside the row, exactly as before
   try{await dbPut('results',r);FAILED.delete(r)}catch(e){FAILED.add(r);if(!pend.has(r.uid))pend.set(r.uid,r);clearTimeout(ptimer);ptimer=setTimeout(flush,5000);msg('Could not save to this computer: '+(e.message||e),'bad')}}}
-function addRow(o){o.uid=uid();o.user=USER.id;o.uname=USER.name;attachPages25(o);o.ts=Date.now();o.revision=rows.find(x=>x.exam===o.exam&&x.user===o.user&&!x.deleted)?.revision||1;o.history=[];o.fingerprint=finger21(o.clean);rows.push(o);persist(o);return o}
+function addRow(o){o.subject=subjStamp(o);if(!o.examName)o.examName=String(o.test||'').trim();o.uid=uid();o.user=USER.id;o.uname=USER.name;attachPages25(o);o.ts=Date.now();o.revision=rows.find(x=>x.exam===o.exam&&x.user===o.user&&!x.deleted)?.revision||1;o.history=[];o.fingerprint=finger21(o.clean);rows.push(o);persist(o);return o}
 window.addEventListener('beforeunload',()=>{if(pend.size)flush()});
 async function loadData(){const ts=await dbAll('tests');PROF={};ts.filter(x=>x.user===USER.id).forEach(x=>PROF[x.title]=x.o);
  GSIG=null;const rs=await dbAll('results');rows=rs.filter(r=>USER.role==='admin'||r.user===USER.id);for(const r of rows)if(!r.exam){r.exam='legacy-'+JSON.stringify([r.test,r.cls||'',r.gq||r.ans.length,r.keys||r.key,r.gm,r.gn,r.gp,r.passPct]);r.legacy21=true;r.locked=false}}
@@ -2686,7 +2702,14 @@ function authView(h){$('authBox').classList.remove('fbLogin');$('authBox').inner
 // Archived owners identify historical records without allowing authentication.
 function archivedOwner25(id,name){return {id,name:String(name||'Former teacher'),role:'archive',archived25:true}}
 const archived25=u=>u.archived25===true||u.role==='archive';
-async function showAuth(){users=(await dbAll('users')).filter(u=>!archived25(u));if(!users.length)return showFirst();
+/* ---------- default admin name (display + one-time clean-up of old "School PC · xxxxxx" names) ---------- */
+const fbOldAdm=n=>/^School PC\b/i.test(String(n||'').trim());
+const fbDefAdm=n=>/^(School PC\b.*|Admin|Exam Admin)$/i.test(String(n||'').trim());
+function fbSchoolName(){let n='';try{const st=licState();if(st&&(st.mode==='full'||st.mode==='expired'))n=String(st.school||'').trim()}catch(e){}if(!n){try{n=String(BRAND.name||'').trim()}catch(e){}}return n}
+function fbAdmLabel(u){if(!fbDefAdm(u.name))return String(u.name)+' (Admin)';const sc=fbSchoolName();return sc?sc+' Admin':'Exam Admin (Admin)'}
+async function fbFixAdminName(){try{for(const u of users){if(u&&u.role==='admin'&&fbOldAdm(u.name)){u.name='Exam Admin';await dbPut('users',u)}}}catch(e){}
+ try{const re=/School PC(?:\s*[\u00b7\u2022.\-]\s*[A-Za-z0-9]+)?/g;for(let k=0;k<localStorage.length;k++){const key=localStorage.key(k);if(!key||/^omr-(lic|device)/i.test(key))continue;const v=localStorage.getItem(key);if(v&&v.indexOf('School PC')>-1)localStorage.setItem(key,v.replace(re,'Exam Admin'))}}catch(e){}}
+async function showAuth(){users=(await dbAll('users')).filter(u=>!archived25(u));await fbFixAdminName();if(!users.length)return showFirst();
  users.sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));
  authView(`<div class="fbShell">
  <div class="fbBrand">
@@ -2707,7 +2730,7 @@ async function showAuth(){users=(await dbAll('users')).filter(u=>!archived25(u))
  </div>
  <div class="fbForm">
   <h2 class="fbFormTitle">Teacher log in</h2><p class="fbFormSub">Sign in to start checking answer sheets.</p>
-  ${legacySource21?'<p>First use requires the V20 administrator. Signing in creates a local backup and copies records into separate V21 storage. Keep the backup private.</p>':''}<label for="lu">Teacher</label><select id="lu">${users.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} · ${esc(u.id.slice(-6))}${u.role==='admin'?' (admin)':''}</option>`).join('')}</select>
+  ${legacySource21?'<p>First use requires the V20 administrator. Signing in creates a local backup and copies records into separate V21 storage. Keep the backup private.</p>':''}<label for="lu">Teacher</label><select id="lu">${users.map(u=>`<option value="${esc(u.id)}">${u.role==='admin'?esc(fbAdmLabel(u)):esc(u.name)+' · '+esc(u.id.slice(-6))}</option>`).join('')}</select>
   <label for="lp" style="margin-top:10px">Password</label><input id="lp" type="password" autocomplete="current-password"><div id="lerr" class="bad" style="min-height:1.6em"></div>
   <div class="btns"><button class="pri" id="lgo">Log in</button></div><p class="hint"><a href="#" id="lforgot">Forgot the admin password?</a> Teachers: ask the admin to set a new one.</p><p class="hint"><a href="#" id="ldevrec">Forgot Password? Contact Developer for Recovery Code</a></p>
  </div>
@@ -2716,7 +2739,7 @@ async function showAuth(){users=(await dbAll('users')).filter(u=>!archived25(u))
 async function login(){const u=users.find(x=>x.id===$('lu').value),p=$('lp').value;if(!u)return;if(legacySource21&&u.role!=='admin'){$('lerr').textContent='Ask the V20 administrator to sign in first.';return}
  if(await hashPw(p,u.salt)!==u.hash){$('lerr').textContent='Wrong password.';$('lp').value='';await new Promise(r=>setTimeout(r,800));return}await enter(u)}
 function showFirst(){authView(`<h2>Set up the OMR system</h2><p class="hint">Create the administrator login first. The administrator adds the teachers.</p>
-  <label for="fn">Administrator name</label><input id="fn" value="Admin"><label for="fp" style="margin-top:10px">Password (at least 4 characters)</label><input id="fp" type="password" autocomplete="new-password">
+  <label for="fn">Administrator name</label><input id="fn" value="Exam Admin"><label for="fp" style="margin-top:10px">Password (at least 4 characters)</label><input id="fp" type="password" autocomplete="new-password">
   <label for="fp2" style="margin-top:10px">Repeat password</label><input id="fp2" type="password" autocomplete="new-password"><div id="ferr" class="bad" style="min-height:1.6em"></div>
   <div class="btns"><button class="pri" id="fgo">Create administrator</button></div>`);
  $('fgo').onclick=async()=>{const n=$('fn').value.trim(),p=$('fp').value,er=t=>{$('ferr').textContent=t};if(!n)return er('Type a name.');if(p.length<4)return er('The password needs at least 4 characters.');if(p!==$('fp2').value)return er('The two passwords are different.');
@@ -2742,8 +2765,8 @@ setInterval(()=>{if(USER&&!busy&&Date.now()-lastAct>15*60000)logout()},30000);
 
 /* ---------- dialogs ---------- */
 const dlg=h=>{$('dlgBox').innerHTML=h+'<div class="btns" style="margin-top:14px"><button id="dlgX">Close</button></div>';$('dlg').classList.remove('hide');$('dlgX').onclick=()=>$('dlg').classList.add('hide')};
-async function teachersDlg(){users=(await dbAll('users')).filter(u=>!archived25(u));users.sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));const cnt={};rows.forEach(r=>cnt[r.user]=(cnt[r.user]||0)+1);
- dlg(`<h2>Teachers</h2><div class="scroll"><table><thead><tr><th>Name</th><th class="n">Sheets</th><th></th></tr></thead><tbody>${users.map(u=>`<tr><td>${esc(u.name)} · ${esc(u.id.slice(-6))}${u.role==='admin'?' <span class="tag">admin</span>':''}</td><td class="n">${cnt[u.id]||0}</td><td>${u.role==='admin'?'':`<button data-act="pw" data-id="${esc(u.id)}" style="min-height:30px;padding:2px 8px">Set password</button> <button data-act="rm" data-id="${esc(u.id)}" style="min-height:30px;padding:2px 8px">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>
+async function teachersDlg(){users=(await dbAll('users')).filter(u=>!archived25(u));await fbFixAdminName();users.sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));const cnt={};rows.forEach(r=>cnt[r.user]=(cnt[r.user]||0)+1);
+ dlg(`<h2>Teachers</h2><div class="scroll"><table><thead><tr><th>Name</th><th class="n">Sheets</th><th></th></tr></thead><tbody>${users.map(u=>`<tr><td>${u.role==='admin'?esc(fbAdmLabel(u)):esc(u.name)+' · '+esc(u.id.slice(-6))}</td><td class="n">${cnt[u.id]||0}</td><td>${u.role==='admin'?'':`<button data-act="pw" data-id="${esc(u.id)}" style="min-height:30px;padding:2px 8px">Set password</button> <button data-act="rm" data-id="${esc(u.id)}" style="min-height:30px;padding:2px 8px">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>
   <h2 style="margin-top:18px;font-size:17px">Add a teacher</h2><div class="row"><div><label for="tn">Name</label><input id="tn"></div><div><label for="tp">Password (4+ characters)</label><input id="tp"></div></div>
   <button class="pri" data-act="add">Add teacher</button><div id="terr" class="bad" style="min-height:1.5em"></div><p class="hint">Removing a teacher only removes the login. Their checked sheets are kept and stay visible to you.</p>`)}
 $('dlgBox').onclick=async e=>{const a=e.target.dataset.act,id=e.target.dataset.id;if(!a)return;const er=t=>{const x=$('terr')||$('perr')||$('berr');if(x)x.textContent=t};
@@ -3534,12 +3557,34 @@ function licTake(){const s=licState();if(s.mode==='full'){LIC.last=Math.max(LIC.
  if(s.mode==='trial'){LIC.used=(LIC.used||0)+1;LIC.last=Math.max(LIC.last||0,Date.now());licSave();licShow();return true}return false}
 function licGate(why){return new Promise(res=>{
  const box=$('licBox'),first=why==='first'&&!LIC.started,s=licState();
- const title=first?'Welcome to OMR Checker':s.online?'License problem':s.mode==='expired'?'License expired':s.mode==='locked'?'Free trial finished':'License';
- box.innerHTML=`<h2>${title}</h2><p class="hint">${esc(licText())}</p>
-  <label for="licKey">License key</label><input id="licKey" placeholder="S2-20271231-…" autocapitalize="characters" autocomplete="off" spellcheck="false">
+ const title=first?'Welcome to FedBuddy':s.online?'License problem':s.mode==='expired'?'License expired':s.mode==='locked'?'Free trial finished':'License';
+ const pill=first?'New Installation \u2022 Activation Required':s.online?'License Problem \u2022 Action Required':s.mode==='expired'?'License Expired \u2022 Renewal Required':s.mode==='locked'?'Free Trial Finished \u2022 Activation Required':'License \u2022 Enter or Change Key';
+ box.classList.add('fbLic2');
+ box.innerHTML=`<div class="fbShell">
+ <div class="fbBrand">
+  <div class="fbHead"><div class="fbLogo">${FB_LOGO}</div><div class="fbHeadTx"><h1 class="fbTitle"><span class="fbGold">FedBuddy</span></h1><span class="fbPill">FBISE Edition \u2022 50% MCQs</span></div></div>
+  <p class="fbSub">Smart Checking. Easy Evaluation.</p>
+  <div class="fbStatus"><span class="fbBadge warn"><i class="fbDot"></i>${pill}</span></div>
+  <ul class="fbFeat">
+   <li><span class="fbIc">${FB_ICO.scan}</span><span>Accurate Recognition</span><span class="fbTick">${FB_ICO.tick}</span></li>
+   <li><span class="fbIc">${FB_ICO.report}</span><span>Detailed Reports</span><span class="fbTick">${FB_ICO.tick}</span></li>
+   <li><span class="fbIc">${FB_ICO.smile}</span><span>User Friendly Interface</span><span class="fbTick">${FB_ICO.tick}</span></li>
+   <li><span class="fbIc">${FB_ICO.shield}</span><span>Secure &amp; Reliable</span><span class="fbTick">${FB_ICO.tick}</span></li>
+  </ul>
+  <div class="fbDev"><h3>Developer &amp; Support</h3>
+   <div class="fbRow"><span class="k">Developed by</span><b>Shahbaz Ali</b><span class="fbOrg">FFC Grammar School &amp; College, Mirpur Mathelo</span></div>
+   <div class="fbRow"><span class="k">Mentored by</span><b>Muazzam Khan</b></div>
+   <div class="fbLinks"><a href="https://wa.me/923073016839" target="_blank" rel="noopener">${FB_ICO.chat}<span>WhatsApp: +92 307 3016839</span></a><a href="mailto:Shahbazffc9@gmail.com">${FB_ICO.mail}<span>Shahbazffc9@gmail.com</span></a></div>
+  </div>
+ </div>
+ <div class="fbForm">
+  <h2 class="fbFormTitle">${title}</h2><p class="hint fbFormSub">${esc(licText())}</p>
+  <label for="licKey">License key</label><input id="licKey" placeholder="S2-20271231-\u2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <div id="licErr" class="bad" style="min-height:1.3em;margin:6px 0"></div>
   <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:'<button id="licClose">Close</button>'}</div>
-  <p class="hint">The key is checked online, then works offline for up to 48 hours between checks. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>`;
+  <p class="hint">The key is checked online, then works offline for up to 48 hours between checks. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
+ </div>
+</div>`;
  const done=()=>{$('licGate').classList.add('hide');licShow();res()};
  $('licGate').classList.remove('hide');setTimeout(()=>{try{$('licKey').focus()}catch(e){}},50);
  $('licGo').onclick=async()=>{const v=$('licKey').value.trim(),k=await licVerify(v);
@@ -4751,17 +4796,22 @@ const state=()=>{const has=+$('tb').dataset.total>0;document.body.classList.togg
  Q('#tabs [data-t=check]').classList.toggle('done',has)};
 new MutationObserver(state).observe($('tb'),{childList:true});setInterval(state,600);state();
 /* exam history */
-$('bHist').addEventListener('click',()=>{const box=$('dlgBox'),opts=[...$('testSel').options].filter(o=>o.value!=='all');
- box.textContent='';box.append(el('<h2>Exam history</h2>'));
- if(!opts.length)box.append(el('<p class="hint">No graded exams yet.</p>'));
- const close=()=>$('dlg').classList.add('hide');
- const adm=!!(window.isAdmin27&&window.isAdmin27());
- opts.forEach(o=>{const row=el('<div style="display:flex;gap:6px;margin-bottom:8px"></div>'),b=el('<button type="button" style="flex:1;text-align:left"></button>');b.textContent=o.textContent;
-  b.onclick=()=>{$('testSel').value=o.value;$('testSel').dispatchEvent(new Event('change',{bubbles:true}));close();go('results')};row.append(b);
-  if(adm){const d=el('<button type="button" style="color:#e5484d" title="Admin: delete this exam history">Delete History</button>');d.onclick=()=>{close();window.delHist27(o.value)};row.append(d)}
-  box.append(row)});
- if(adm&&opts.length){const ca=el('<button type="button" style="display:block;width:100%;margin-bottom:8px;color:#e5484d">Clear All History</button>');ca.onclick=()=>{close();window.delHist27()};box.append(ca)}
- const x=el('<button type="button">Close</button>');x.onclick=close;box.append(x);$('dlg').classList.remove('hide')});
+$('bHist').addEventListener('click',()=>{const box=$('dlgBox'),close=()=>$('dlg').classList.add('hide'),adm=!!(window.isAdmin27&&window.isAdmin27());
+ const ids=[...new Set(rows.filter(r=>own==='all'||r.user===own).map(scope21))].map(id=>{const r=rows.find(x=>scope21(x)===id);return {value:id,textContent:label21(r),k:subjKey(r),l:subjOf(r)}});
+ let hf='all';
+ const paint=()=>{box.textContent='';box.append(el('<h2>Exam history</h2>'));
+  if(!ids.length)box.append(el('<p class="hint">No graded exams yet.</p>'));
+  else{const subs=new Map();ids.forEach(o=>subs.set(o.k,o.l));
+   const bar=el('<div id="hSubj" style="margin:0 0 12px"><label for="hSubjSel" style="display:block;font-weight:600;margin:0 0 6px">Filter by Subject / Exam</label><select id="hSubjSel" class="subjSel"></select></div>'),hs=bar.querySelector('select');
+   hs.innerHTML='<option value="all">All Exams / Subjects</option>'+[...subs.entries()].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');hs.value=hf;hs.onchange=()=>{hf=hs.value;paint()};box.append(bar)}
+  const opts=ids.filter(o=>hf==='all'||o.k===hf);
+  opts.forEach(o=>{const row=el('<div style="display:flex;gap:6px;margin-bottom:8px"></div>'),b=el('<button type="button" style="flex:1;text-align:left"></button>');b.textContent=o.textContent;
+   b.onclick=()=>{SUBJ=hf;sel=o.value;render();close();go('results')};row.append(b);
+   if(adm){const d=el('<button type="button" style="color:#e5484d" title="Admin: delete this exam history">Delete History</button>');d.onclick=()=>{close();window.delHist27(o.value)};row.append(d)}
+   box.append(row)});
+  if(adm&&ids.length){const ca=el('<button type="button" style="display:block;width:100%;margin-bottom:8px;color:#e5484d">Clear All History</button>');ca.onclick=()=>{close();window.delHist27()};box.append(ca)}
+  const x=el('<button type="button">Close</button>');x.onclick=close;box.append(x)};
+ paint();$('dlg').classList.remove('hide')});
 /* camera auto-snap: presses the existing shutter when 4 corner marks are visible and the sheet is still */
 const lab=el('<label id="autoLab"><input type="checkbox" id="autoSnap"> <span id="autoTxt">Manual</span></label>');$('camStage').append(lab);
 const cv=document.createElement('canvas');cv.width=160;cv.height=226;const cx=cv.getContext('2d',{willReadFrequently:true});
@@ -5654,6 +5704,145 @@ body{overflow-x:hidden}
 }
 @media print{#fbFooter{display:none!important}}
 
+</style>
+<style id="fbLicStyle">
+/* ---- overlay: deep navy radial background with soft blue / gold glow ---- */
+#licGate{
+ background:
+  radial-gradient(640px 420px at 88% 6%,rgba(59,130,246,.17),transparent 70%),
+  radial-gradient(560px 420px at 4% 98%,rgba(251,191,36,.11),transparent 70%),
+  radial-gradient(farthest-corner at 0% 0%,#0b132b 0%,#060913 100%)!important;
+ align-items:flex-start!important;justify-content:center;
+ padding:16px!important;overflow-x:hidden!important;overflow-y:auto!important;
+ color-scheme:dark;-webkit-overflow-scrolling:touch}
+
+/* ---- card (all auth screens share the dark slate surface) ---- */
+#licGate #licBox{
+ box-sizing:border-box;margin:auto!important;width:100%;max-width:440px;
+ padding:26px 24px!important;max-height:none!important;overflow:visible!important;
+ background:#111827!important;color:#e2e8f0;color-scheme:dark;
+ border:1px solid rgba(251,191,36,.22)!important;border-radius:20px!important;
+ box-shadow:0 30px 70px -24px rgba(0,0,0,.78),0 0 0 1px rgba(255,255,255,.02) inset!important}
+#licBox h2{color:#f8fafc;font-size:21px;letter-spacing:-.01em;margin:0 0 8px}
+#licBox p,#licBox .hint,#licBox small{color:#94a3b8}
+#licBox label{display:block;color:#94a3b8;font-size:13px;font-weight:600;letter-spacing:.02em;margin:0 0 6px}
+#licBox a{color:#60a5fa;text-decoration:underline;text-underline-offset:2px}
+#licBox a:hover{color:#fbbf24}
+#licBox .bad{color:#fca5a5}
+#licBox input:not([type=checkbox]):not([type=radio]),#licBox select{
+ box-sizing:border-box;width:100%;min-height:44px!important;font-size:16px!important;
+ background:#0f172a!important;color:#f8fafc!important;border:1px solid #243049!important;
+ border-radius:12px!important;padding:10px 14px!important}
+#licBox input::placeholder{color:#64748b}
+#licBox input[readonly]{color:#cbd5e1!important}
+#licBox input:focus,#licBox select:focus{outline:none!important;border-color:#3b82f6!important;box-shadow:0 0 0 3px rgba(59,130,246,.38)!important}
+#licBox .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#licBox button{min-height:44px!important;font-size:16px;font-weight:600;padding:10px 16px;border-radius:12px!important;
+ background:#1e293b!important;border:1px solid #334155!important;color:#e2e8f0!important;cursor:pointer;
+ transition:filter .2s,background .2s,border-color .2s,transform .15s}
+#licBox button:hover{border-color:#fbbf24!important;background:#243049!important}
+#licBox button:disabled{opacity:.6;cursor:not-allowed}
+#licBox button.pri{flex:1 1 150px;font-weight:700;color:#fff!important;border-color:#2563eb!important;
+ background:linear-gradient(135deg,#2563eb,#1d4ed8)!important;box-shadow:0 12px 26px -12px rgba(37,99,235,.9)}
+#licBox button.pri:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)!important;border-color:#3b82f6!important;filter:brightness(1.08)}
+#licBox button.pri:active{transform:translateY(1px)}
+
+/* ---- login layout: two columns on PC / tablet ---- */
+#licGate #licBox.fbLic2{max-width:1020px;padding:0!important;overflow:hidden!important}
+.fbShell{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.fbBrand{display:flex;flex-direction:column;gap:18px;min-width:0;padding:34px 32px;
+ background:linear-gradient(165deg,rgba(37,99,235,.15),rgba(11,19,43,0) 55%),linear-gradient(0deg,rgba(251,191,36,.05),transparent 40%);
+ border-right:1px solid rgba(251,191,36,.14)}
+.fbForm{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:40px 38px}
+.fbHead{display:flex;align-items:center;gap:16px;min-width:0}
+.fbLogo{flex:none;width:68px;height:68px;filter:drop-shadow(0 8px 18px rgba(37,99,235,.45))}
+.fbLogo svg{display:block;width:100%;height:100%}
+.fbHeadTx{min-width:0}
+.fbTitle{margin:0;font-size:34px;line-height:1.05;font-weight:800;letter-spacing:-.02em;color:#f8fafc}
+.fbGold{background:linear-gradient(135deg,#fde68a 0%,#fbbf24 45%,#f59e0b 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.fbPill{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;
+ color:#fbbf24;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35)}
+.fbSub{margin:0!important;color:#cbd5e1!important;font-size:15px}
+
+.fbLic{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;padding:12px 14px;border-radius:14px;
+ background:rgba(15,23,42,.72);border:1px solid #243049}
+.fbLicTx{min-width:0;flex:1 1 150px}
+.fbLic .k{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}
+.fbLic b{display:block;color:#f8fafc;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.fbUntil{display:block;margin-top:2px;font-size:12px}
+.fbBadge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap;max-width:100%}
+.fbBadge.ok{color:#10b981;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.42)}
+.fbBadge.warn{color:#fbbf24;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.4)}
+.fbBadge.bad{color:#f87171;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.4)}
+.fbDot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+
+.fbFeat{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fbFeat li{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:12px;
+ background:rgba(15,23,42,.62);border:1px solid #243049;color:#e2e8f0;font-size:13.5px;font-weight:600;line-height:1.25}
+.fbFeat li>span:nth-child(2){min-width:0;flex:1}
+.fbIc{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fbbf24;background:rgba(251,191,36,.1)}
+.fbIc svg{width:18px;height:18px}
+.fbTick{flex:none;width:16px;height:16px;color:#10b981}
+.fbTick svg{display:block;width:100%;height:100%}
+
+.fbDev{padding:14px 16px;border-radius:14px;background:linear-gradient(180deg,rgba(15,23,42,.88),rgba(15,23,42,.55));border:1px solid rgba(251,191,36,.22)}
+.fbDev h3{margin:0 0 10px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fbbf24}
+.fbRow{display:flex;flex-direction:column;margin-bottom:9px;font-size:13.5px;color:#cbd5e1}
+.fbRow .k{font-size:11.5px;color:#94a3b8}
+.fbRow b{color:#f8fafc;font-weight:700;font-size:14.5px}
+.fbOrg{color:#94a3b8;font-size:12.5px;overflow-wrap:anywhere}
+.fbLinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+#licBox .fbLinks a{display:inline-flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box;padding:8px 14px;border-radius:12px;
+ background:#0f172a;border:1px solid #243049;color:#e2e8f0;font-size:13.5px;font-weight:600;text-decoration:none;overflow-wrap:anywhere;min-width:0}
+#licBox .fbLinks a:hover{border-color:#fbbf24;color:#fbbf24}
+.fbLinks a svg{flex:none;width:18px;height:18px;color:#fbbf24}
+
+.fbFormTitle{margin:0 0 4px!important;font-size:25px!important}
+.fbFormSub{margin:0 0 18px;font-size:14px}
+
+/* ---- phones: one clean column. Compact header + login first, developer details below ---- */
+@media (max-width:767px){
+ .fbShell{display:flex;flex-direction:column;gap:16px;padding:20px 16px}
+ .fbBrand{display:contents}
+ .fbHead{order:1}.fbSub{order:2}.fbForm{order:3}.fbLic{order:4}.fbFeat{order:5}.fbDev{order:6}
+ .fbLogo{width:48px;height:48px}
+ .fbTitle{font-size:27px}
+ .fbPill{margin-top:6px;font-size:11.5px;padding:3px 10px}
+ .fbSub{font-size:13.5px;margin-top:-8px!important}
+ .fbForm{padding:18px 16px;border-radius:16px;background:rgba(15,23,42,.55);border:1px solid #243049}
+ .fbFormTitle{font-size:21px!important}
+ .fbFormSub{margin-bottom:14px}
+ .fbFeat li{font-size:13px;padding:9px 10px;gap:8px}
+ .fbFeat .fbIc{width:26px;height:26px}
+ .fbFeat .fbIc svg{width:16px;height:16px}
+ #licBox .fbLinks a{flex:1 1 100%}
+}
+@media (max-width:380px){
+ #licGate{padding:12px!important}
+ .fbShell{padding:16px 12px}
+ .fbFeat li{flex-wrap:wrap}
+ .fbFeat .fbTick{display:none}
+}
+@media (min-width:768px) and (max-width:900px){
+ .fbBrand{padding:28px 22px}.fbForm{padding:32px 24px}.fbTitle{font-size:29px}
+}
+
+
+.fbStatus{display:block}
+@media (max-width:767px){.fbStatus{order:2}}
+#licBox .fbStatus .fbBadge{white-space:normal}
+#licGate{z-index:9600}
+/* ---- Settings drawer: consistent Midnight Navy & Gold buttons ---- */
+#drawer26 button:not(.ib26){box-sizing:border-box;min-height:44px;font-size:15px;font-weight:600;border-radius:10px;background:#0b132b;color:#f8fafc;border:1px solid rgba(251,191,36,.38);cursor:pointer;transition:background .2s,border-color .2s,color .2s,transform .15s}
+#drawer26 button:not(.ib26):hover:not(:disabled){background:#132042;border-color:#fbbf24;color:#fde68a}
+#drawer26 button:not(.ib26):active:not(:disabled){transform:translateY(1px)}
+#drawer26 button:not(.ib26):focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+#drawer26 button.pri:not(.ib26){background:linear-gradient(135deg,#fde68a,#f59e0b);color:#0b132b;border-color:#f59e0b;font-weight:700}
+#drawer26 button.pri:not(.ib26):hover:not(:disabled){background:linear-gradient(135deg,#fef3c7,#fbbf24);color:#0b132b}
+#drawer26 button.danger:not(.ib26){background:#0b132b;color:#fca5a5;border-color:rgba(248,113,113,.5)}
+#drawer26 button.danger:not(.ib26):hover:not(:disabled){background:#2a1220;border-color:#f87171;color:#fecaca}
+#drawer26 button:disabled{opacity:.45;cursor:not-allowed}
+#drawer26 button[hidden]{display:none!important}
 </style>
 <script id="ux26js">
 /* UX26 interface layer: re-arranges and restyles the existing controls. No scanning, grading or storage code is changed here. */
@@ -6647,6 +6836,52 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  f.innerHTML='<span><b>FedBuddy</b> — FBISE OMR Checking Software</span><span class="fbSep" aria-hidden="true">|</span><span>Developed by <b>Shahbaz Ali</b> (FFC Grammar School &amp; College, Mirpur Mathelo) • Mentored by <b>Muazzam Khan</b></span><span class="fbSep" aria-hidden="true">|</span><span>Support: <a href="https://wa.me/923073016839" target="_blank" rel="noopener">+92 307 3016839</a> • <a href="mailto:Shahbazffc9@gmail.com">Shahbazffc9@gmail.com</a></span>';
  w.appendChild(f);
 }catch(e){}})();
+</script>
+<script id="fbSettingsPolish">
+/* Teacher-friendly Settings wording. Text only: no ids, handlers, scanning, grading or license code is touched. */
+(()=>{try{
+const $=id=>document.getElementById(id);
+const T=(id,t)=>{const e=$(id);if(e)e.textContent=t};
+const L=(f,t)=>{const e=document.querySelector('label[for="'+f+'"]');if(e)e.textContent=t};
+const S=(box,sel,t)=>{const e=$(box)&&$(box).querySelector(sel);if(e)e.textContent=t};
+T('profDel','Delete saved test');
+L('manVer',"Paper version for this batch (used only when a sheet's version bubble is blank or unreadable)");
+L('neg','Marks lost for a wrong answer');L('pera','Marks lost for an erased answer');L('pblk','Marks lost for an unanswered question');L('pdbl','Marks lost for two bubbles');L('pwh','Marks lost for whitener');
+S('penBox','summary small','minus marking');
+{const b=$('penBox');if(b){const ps=[...b.querySelectorAll('p.hint')];const p=ps[ps.length-1];if(p&&/Erasure/.test(p.textContent))p.innerHTML='<b>Erased answer</b>: a bubble that was rubbed out. <b>Two bubbles</b>: two filled bubbles in one row. <b>Whitener</b>: correction fluid over a bubble. A faint second mark is never penalised; it is only flagged for you to check.'}}
+S('shtBox','summary small','whitener and student names');
+{const b=$('autoname');if(b){const p=b.parentElement.querySelector('p.hint');if(p)p.textContent='Names read from the sheet are only suggestions. Please check each name in Review sheets.'}}
+S('advBox','summary span','Sheet type & question settings');
+L('nq','Number of questions');L('nopt','Options per question');L('nroll','Roll number digits');L('mpq','Marks per question');L('pass','Pass mark (%)');
+S('namesBox','summary span','Class list (names & roll numbers)');
+L('names','Student list (optional): one per line, roll number then name');
+T('saveRoster21','Save class list with this exam');
+{const b=$('namesBox');if(b){const ps=[...b.querySelectorAll('p')];const p=ps[ps.length-1];if(p&&/roster/i.test(p.textContent))p.textContent='Save the test to keep this list. Names matched from a sheet are only suggestions: please check roll numbers and names in Review sheets.'}}
+T('review21','Preview re-marking');T('reopen21','Reopen exam (admin)');T('history21','Change history');T('paper21','Print award list (A4)');
+T('clear','Clear all checked sheets of the selected exam\u2026');T('bDemo','Sheet reading accuracy');
+}catch(e){console.error('fbSettingsPolish',e)}})();
+</script>
+<style id="subjFilterStyle">
+#subjBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+#subjBar label{font-weight:600;font-size:14px;margin:0}
+#subjSel,.subjSel{box-sizing:border-box;min-height:44px;width:auto;min-width:min(100%,260px);max-width:100%;font-size:16px;padding:8px 14px;border-radius:12px;
+ background-color:#0f172a!important;color:#f8fafc!important;border:1px solid #243049!important;color-scheme:dark;cursor:pointer}
+#subjSel:focus,.subjSel:focus{outline:none!important;border-color:#3b82f6!important;box-shadow:0 0 0 3px rgba(59,130,246,.38)!important}
+#subjSel option,.subjSel option{background:#0f172a;color:#f8fafc}
+.subjSel{width:100%}
+@media (max-width:600px){#subjBar{flex-direction:column;align-items:stretch}#subjSel{width:100%}}
+@media print{#subjBar{display:none!important}}
+</style>
+<script id="subjFilterJs">
+/* Subject / Exam filter control for the Results view. Filtering itself lives in vis(); no scanning, grading or license code is touched. */
+(()=>{try{
+const tb=document.getElementById('tb'),sc=tb&&tb.closest('.scroll');if(!sc||!sc.parentNode)return;
+const bar=document.createElement('div');bar.id='subjBar';bar.style.display='none';
+bar.innerHTML='<label for="subjSel">Filter by Subject / Exam</label><select id="subjSel" aria-label="Filter by Subject / Exam"><option value="all">All Exams / Subjects</option></select>';
+sc.parentNode.insertBefore(bar,sc);
+document.getElementById('subjSel').onchange=function(){SUBJ=this.value||'all';render()};
+subjRefresh();
+}catch(e){console.error('subjFilter',e)}})();
 </script>
 </body>
 </html>
