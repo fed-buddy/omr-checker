@@ -1,69 +1,93 @@
-/* OMR Checker Pro — service worker.
-   Scope: only the app shell (index.html / manifest.json / the site root).
-   It never touches Firebase/Firestore requests (license checks and developer
-   password recovery must always go straight to the live network, online or
-   not: offline there is handled entirely by the app's own 48-hour grace
-   logic, not by this cache), and it never intercepts anything cross-origin
-   or non-GET. */
-const CACHE_NAME = 'omr-checker-v1'; // bump this only when this file's own logic changes
-const PRECACHE = ['./', './index.html', './manifest.json'];
+/* FedBuddy OMR - Service Worker
+ * Strategy: NETWORK-FIRST for the app shell (index.html + core assets).
+ *  - Online  -> always fetches the newest file from GitHub Pages and refreshes the cache.
+ *  - Offline -> serves the last cached copy instantly.
+ * New versions activate immediately (skipWaiting + clients.claim).
+ * Bump nothing manually: every push of index.html is picked up on the next online launch.
+ */
+const CACHE = 'fedbuddy-omr-v1';
+const NETWORK_TIMEOUT_MS = 6000; // slow/flaky connection -> fall back to cache after 6s
+
+const CORE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png'
+];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  self.skipWaiting(); // do not wait for old tabs/app windows to close
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE))
-      .catch((err) => console.warn('[SW] precache failed (app still works online):', err))
+    caches.open(CACHE).then((cache) =>
+      // Cache each file separately so one missing file never breaks installation
+      Promise.all(CORE.map((url) =>
+        fetch(new Request(url, { cache: 'reload' }))
+          .then((res) => (res && res.ok ? cache.put(url, res) : null))
+          .catch(() => null)
+      ))
+    )
   );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
-
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return; // never touch POST/PATCH — Firestore writes must pass straight through
-
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // Firestore and any other cross-origin request: untouched, straight to network
-
-  const isAppShell = req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname === new URL('./', self.location).pathname;
-
-  if (isAppShell) {
-    event.respondWith(networkFirst(req));
-    return;
-  }
-
-  // Same-origin, non-shell requests (e.g. manifest.json): serve from cache first, refill in the background
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req).then((res) => {
-        if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(req, res.clone()));
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()) // take control of open pages right away
   );
 });
 
-// Network-first: always try to get the latest deploy first; fall back to the
-// cached copy only when the network request fails (offline).
-async function networkFirst(req) {
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+async function networkFirst(request, event, cacheKey) {
+  const cache = await caches.open(CACHE);
+  // cache:'no-cache' forces revalidation so GitHub Pages' 10-minute HTTP cache never serves stale files
+  const fetchPromise = fetch(request, { cache: 'no-cache' });
+
+  // Always finish saving the fresh copy, even if we already answered from cache after a timeout
+  const saved = fetchPromise.then(async (res) => {
+    if (res && res.ok && res.type === 'basic') await cache.put(cacheKey, res.clone());
+    return res;
+  });
+  event.waitUntil(saved.catch(() => {}));
+
   try {
-    const fresh = await fetch(req);
-    if (fresh && fresh.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      cache.put(req, fresh.clone());
-    }
-    return fresh;
+    return await withTimeout(fetchPromise.then((r) => {
+      if (!r || !r.ok) throw new Error('bad response');
+      return r.clone();
+    }), NETWORK_TIMEOUT_MS);
   } catch (err) {
-    const cached = (await caches.match(req)) || (await caches.match('./index.html'));
+    const cached = (await cache.match(cacheKey)) || (await cache.match(request, { ignoreSearch: true }));
     if (cached) return cached;
-    throw err;
+    // Nothing cached yet: wait for the real network answer (or fail normally)
+    return saved;
   }
 }
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // leave CDN / third-party requests alone
+
+  // Page navigations (opening the app) are all served from index.html
+  if (req.mode === 'navigate') {
+    event.respondWith(networkFirst(req, event, './index.html'));
+    return;
+  }
+
+  // Core assets: network-first as well
+  event.respondWith(networkFirst(req, event, req));
+});

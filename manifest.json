@@ -1,24 +1,19 @@
 {
-  "name": "OMR Checker Pro",
-  "short_name": "OMR Checker",
+  "id": "/omr-checker/",
+  "name": "FedBuddy OMR Checking Software",
+  "short_name": "FedBuddy OMR",
+  "description": "Offline OMR bubble-sheet checker: scan answer sheets, grade them and export results.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
-  "orientation": "any",
+  "lang": "en",
+  "categories": ["education", "productivity"],
   "icons": [
-    {
-      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxOTIgMTkyIiB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIHJ4PSIzNiIgZmlsbD0iIzBmMTcyYSIvPjxjaXJjbGUgY3g9IjYyIiBjeT0iNjIiIHI9IjIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM2NDc0OGIiIHN0cm9rZS13aWR0aD0iNiIvPjxjaXJjbGUgY3g9IjEzMCIgY3k9IjYyIiByPSIyMCIgZmlsbD0iIzM4YmRmOCIvPjxwYXRoIGQ9Ik0xMTkgNjJsOCA4IDE2LTE2IiBmaWxsPSJub25lIiBzdHJva2U9IiMwZjE3MmEiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iNjIiIGN5PSIxMzAiIHI9IjIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM2NDc0OGIiIHN0cm9rZS13aWR0aD0iNiIvPjxjaXJjbGUgY3g9IjEzMCIgY3k9IjEzMCIgcj0iMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY0NzQ4YiIgc3Ryb2tlLXdpZHRoPSI2Ii8+PC9zdmc+",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxOTIgMTkyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIHJ4PSIzNiIgZmlsbD0iIzBmMTcyYSIvPjxjaXJjbGUgY3g9IjYyIiBjeT0iNjIiIHI9IjIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM2NDc0OGIiIHN0cm9rZS13aWR0aD0iNiIvPjxjaXJjbGUgY3g9IjEzMCIgY3k9IjYyIiByPSIyMCIgZmlsbD0iIzM4YmRmOCIvPjxwYXRoIGQ9Ik0xMTkgNjJsOCA4IDE2LTE2IiBmaWxsPSJub25lIiBzdHJva2U9IiMwZjE3MmEiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iNjIiIGN5PSIxMzAiIHI9IjIwIiBmaWxsPSJub25lIiBzdHJva2U9IiM2NDc0OGIiIHN0cm9rZS13aWR0aD0iNiIvPjxjaXJjbGUgY3g9IjEzMCIgY3k9IjEzMCIgcj0iMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY0NzQ4YiIgc3Ryb2tlLXdpZHRoPSI2Ii8+PC9zdmc+",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
