@@ -957,8 +957,6 @@ let rows=[];
 (()=>{try{
  const mk=n=>{const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d');x.fillStyle='#0b6b4a';x.fillRect(0,0,n,n);x.fillStyle='#fff';x.beginPath();x.arc(n/2,n/2,n*.3,0,7);x.fill();x.fillStyle='#0b6b4a';x.beginPath();x.arc(n/2,n/2,n*.17,0,7);x.fill();return c.toDataURL('image/png')};
  const base=location.href.split('#')[0].split('?')[0],dir=base.slice(0,base.lastIndexOf('/')+1);
- const man={name:'OMR Checker',short_name:'OMR Checker',start_url:base,scope:dir,display:'standalone',background_color:'#ffffff',theme_color:'#0b6b4a',icons:[{src:mk(192),sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:mk(512),sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
- const l=document.createElement('link');l.rel='manifest';l.href='data:application/manifest+json;charset=utf-8,'+encodeURIComponent(JSON.stringify(man));document.head.appendChild(l);
  const ic=document.createElement('link');ic.rel='apple-touch-icon';ic.href=mk(192);document.head.appendChild(ic);
  // optional: if a sw.js file sits next to this page on https/localhost it is registered for install-to-home-screen; without it (or from file://) this is skipped and the single HTML file still works offline
 
