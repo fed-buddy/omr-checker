@@ -2003,23 +2003,25 @@ function guardSheet(r,c){
    else if((sx<GD.span||sy<GD.span)&&lockFrac<0.9){r.faded=true;r.cornerNote=`The corner squares cover only ${Math.round(Math.min(sx,sy)*100)}% of the picture, but the printed circles were found, so the sheet was still graded. Check the picture, then press Faded Corners OK.`}}}
  // 4. STRICT RULES per question
  const cheat=medCov>=0.6,sheetLum=gdMed(LUM.flat()),un=r.unsure||(r.unsure=r.ans.map(()=>false)),white=r.white||(r.white=r.ans.map(()=>-1));
- const nA=[],nH=[],nD=[],nF=[],nG=[],nW=[];let held=0,dbl=0,dis=0,wcount=0;
+ const nA=[],nH=[],nD=[],nF=[],nG=[],nW=[];let held=0,dbl=0,dis=0,wcount=0;const rec=[],hssc=[48,60,64,80].includes(r.ans.length); /* official SSC and HSSC sizes */
  r.ans.forEach((old,i)=>{const fl=N[i].map(v=>Math.round(Math.min(1,v)*100));nF.push(fl);nW.push(-1);
   if(F[i].some(v=>v==null)){nA.push(old);nH.push(null);nD.push(-1);nG.push('');return}
   let mk=[];N[i].forEach((v,k)=>{if(v>=GD.mark)mk.push(k)});let faint=false;
   if(mk.length===2){const o=[...mk].sort((x,y)=>N[i][y]-N[i][x]);if(N[i][o[0]]>=GD.solid&&N[i][o[1]]<0.6*N[i][o[0]]){mk=[o[0]];faint=true}} /* a faint second mark (under 60% of a solid main mark) is never charged; it is only flagged */
+  if(hssc&&old===-1&&mk.length===1&&white[i]===mk[0]){white[i]=-1;(r.must||(r.must=[]))[i]=true;un[i]=true} /* a very light mark is not whitener: the bubble holds ink */
   let wk=-1,wsc=0;if(cheat)N[i].forEach((v,k)=>{if(v>=GD.mark)return;const lost=COV[i][k]<0.3*medCov,part=COV[i][k]<0.8*medCov&&LUM[i][k]>=sheetLum*1.03;if(lost||part){const s=1-COV[i][k];if(s>wsc){wsc=s;wk=k}}});
   let a,flag='',hold=null,det=-1;
   if(mk.length>=2){a=-2;flag='double';dbl++;if(old!==-2)dis++}
   else{
    if(mk.length===1){det=mk[0];a=det;if(N[i][det]<GD.solid)hold='light'}
    else{a=-1;if(old>=0){hold='light';det=old;a=old}}
-   if(old!==a||(hold&&old>=0&&old!==det)){dis++;if(!hold)hold='light'}
+   if(old!==a||(hold&&old>=0&&old!==det)){dis++;if(!hold)hold='light';if(hssc&&old===-1&&a>=0&&wk<0)rec.push(i)}
    if(wk>=0){hold='white';nW[i]=wk;wcount++}}
   if(faint&&!hold)flag='faint';
   nA.push(a);nH.push(hold);nD.push(det);nG.push(hold||flag);if(hold)held++});
  const nq=r.ans.length;
- if(nq>=10&&(dis>nq*0.3||wcount>nq*0.25)){r.gskip=true;r.qwarn=((r.qwarn||'')+' Extra mark checks were inconclusive on this photo (circles not clear enough), so the first reading was kept. Check the sheet.').trim();return r}
+ if(nq>=10&&(dis-rec.length>nq*0.3||wcount>nq*0.25)){r.gskip=true;r.qwarn=((r.qwarn||'')+' Extra mark checks were inconclusive on this photo (circles not clear enough), so the first reading was kept. Check the sheet.').trim();return r}
+ if(rec.length>nq*0.3){const must=r.must||(r.must=[]);rec.forEach(i=>{must[i]=true;un[i]=true});r.qwarn=[r.qwarn,'Very light shading on this sheet. Check the flagged answers against the paper.'].filter(Boolean).join(' ')}
  r.ans=nA;r.hold=nH;r.gdet=nD;r.gflag=nG;r.gfill=nF;nW.forEach((v,i)=>{if(v>=0)white[i]=v});nH.forEach((hh,i)=>{if(hh)un[i]=true});nG.forEach((g,i)=>{if(g==='faint')un[i]=true});
  white.forEach((v,i)=>{if(v>=0&&(c?.fluid||'allow')!=='allow')un[i]=true});
  r.gheld=held;r.gdouble=dbl;return r;
@@ -2274,6 +2276,19 @@ async function keyFrom(file){
  $('retryKey25').value='';
  try{await readKey25(file)}catch(err){failedImport25();throw err}finally{keyBusy25=false;panel.inert=false;preview()}
 }
+/* HSSC key sheet (64 / 80 MCQs): read it on the official HSSC layout so no question can be dropped or shifted. */
+function hsscKey25(src){
+ const n=+$('nq').value,own={48:[SSC48],60:[SSC60],64:[HSS64],80:[HSS80,OFF]}[n];let best=null,top=null;
+ for(const T of [HSS80,HSS64,OFF,SSC60,SSC48]){let x=null;try{x=analyzeOfficial(src,0,T)}catch(e){x=null}if(!x||x.err)continue;if(!top||x.fit>top.fit)top=x;if((!own||own.includes(T))&&(!best||x.fit>best.fit))best=x}
+ if(own&&top&&top.fit>=0.6&&top.ans.length!==n&&(!best||top.fit>best.fit+0.05))return {wrong:top.ans.length,n};
+ return best&&best.fit>=(own?0.6:0.85)?best:null;
+}
+function useHsscKey25(r,file){
+ const A=r.ans,n=A.length,bad=A.filter(a=>a<0).length;
+ $('nq').value=n;if($('mode').value!=='auto'&&!SSCM[$('mode').value]&&$('mode').value!=='official')$('mode').value='auto';
+ $('key').value=A.map(a=>a>=0?L[a]:'?').join(' ');preview();save();
+ msg(`Answer key read from the filled bubbles of ${file.name}: ${n} questions`+(bad?`, but ${bad} were blank, too light or double-filled (shown as ?); type them in.`:'. Check it before marking.'),bad?'warn':'ok');
+}
 async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
  const errs=[],note=(w,e)=>{errs.push(w+': '+((e&&e.message)||e))},fail=t=>{failedImport25();msg(`Key not loaded from ${file.name}. ${t}`+(errs.length?` Details: ${[...new Set(errs)].slice(0,3).join(' | ')}.`:'')+' The key box was not changed, so it may still hold an older key. Try a clearer PDF or photo, or type the key.','bad')}
  if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){try{const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let t='';
@@ -2281,7 +2296,7 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
   const tm=t.match(/Total\s*Marks\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);KEYTOTAL=tm?+tm[1]:0;
   const k=keyFromText(t);if(!k&&/(?:^|\s)Q?\d+\s*[:.)-]\s*[A-E?]/i.test(t)){fail('Invalid explicit key. Check numbering and remove headers.');return}if(k){$('key').value=k.join(' ').trim();preview();save();msg(`Answer key loaded from ${file.name}: ${k.length} answers. Check it before marking.`,'ok');return}}catch(e){note('PDF text',e)}}
  if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){try{const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,pg=await pdf.getPage(1),vp=pg.getViewport({scale:3200/Math.max(pg.view[2],pg.view[3])}),cv=document.createElement('canvas');
-  cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;const c0=cfg();let nqs=Math.max(0,Math.min(100,+$('nq').value||0));let AU=null,seen=0;try{const g0=analyzeGrid(cv,0,c0.nopt);if(g0&&!g0.err&&g0.ans)seen=g0.ans.length}catch(e){note('bubble count',e);seen=0}
+  cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;const c0=cfg();let nqs=Math.max(0,Math.min(100,+$('nq').value||0));const sv=pg.getViewport({scale:1700/Math.max(pg.view[2],pg.view[3])}),s1=document.createElement('canvas');s1.width=sv.width;s1.height=sv.height;await pg.render({canvasContext:s1.getContext('2d'),viewport:sv}).promise;const hk=hsscKey25(s1);if(hk&&hk.wrong){fail(`This test has ${hk.n} MCQs but this is a ${hk.wrong}-MCQ sheet.`);return}if(hk){useHsscKey25(hk,file);return}if([48,60,64,80].includes(nqs)&&(String($('preset25').value).split('|').length===3||SSCM[c0.mode])){fail(`This test has ${nqs} MCQs but the key sheet does not match the official ${nqs}-MCQ sheet.`);return}let AU=null,seen=0;try{const g0=analyzeGrid(cv,0,c0.nopt);if(g0&&!g0.err&&g0.ans)seen=g0.ans.length}catch(e){note('bubble count',e);seen=0}
   // the key sheet is read exactly like a student sheet, with the number of questions you set (so no row can be silently lost)
   if(nqs>=8&&!(seen>nqs+4)){try{AU=analyze(cv,{...c0,mode:'auto',key:new Array(nqs).fill('A')})}catch(e){note('bubble read',e);AU=null}}
   // the "MCQs" number does not fit this sheet: try the usual paper sizes just above what was counted
@@ -2299,6 +2314,7 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
   if(L2&&L2.tpl.q.length>=2){TPL=L2.tpl;saveTpl();$('mode').value='learned';$('key').value=L2.key.split('').join(' ').trim();preview();save();
    const unk=(L2.key.match(/\?/g)||[]).length;msg(`Learned this sheet design from ${file.name}: ${L2.tpl.q.length} questions${L2.tpl.ver?', paper version A–E':''}. Answer key read from the filled bubbles`+(unk?`, but ${unk} question(s) had no single filled bubble (shown as ?); type them in.`:'. Check it before marking.'),unk?'warn':'ok');return}}catch(e){note('PDF page',e)}}
  const c=cfg();let r;try{const p0=await firstPage(file);if(!p0)throw new Error('no page found in the file');
+ if(['auto','hss80','ssc64','ssc60','ssc48','official'].includes(c.mode)){const hk=hsscKey25(p0.src);if(hk&&hk.wrong){fail(`This test has ${hk.n} MCQs but this is a ${hk.wrong}-MCQ sheet.`);return}if(hk){useHsscKey25(hk,file);return}}
  if(c.mode==='table')r=analyzeTable(p0.src,0,c.nopt);
  else if(SSCM[c.mode])r=analyzeOfficial(p0.src,0,SSCM[c.mode].t());
  else if(c.mode==='official')r=analyzeOfficial(p0.src,0);
@@ -2309,6 +2325,7 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
  else r=analyze(p0.src,c);
  }catch(e){note('sheet read',e);fail('The sheet could not be read.');return}
  if(r.err){fail('Key sheet: '+r.err);return}
+ if([48,60,64,80].includes(c.nq)&&r.ans.length!==c.nq){fail(`This test has ${c.nq} MCQs but only ${r.ans.length} could be read from the key sheet.`);return}
  const A=r.ans.slice();if(!A.length){fail('No filled bubbles were found.');return}
  const bad=A.filter(a=>a<0).length;
  $('key').value=A.map(a=>a>=0?L[a]:'?').join(' ').trim();
@@ -3587,7 +3604,7 @@ function licGate(why){return new Promise(res=>{
   <label for="licKey">License key</label><input id="licKey" placeholder="S2-20271231-\u2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <div id="licErr" class="bad" style="min-height:1.3em;margin:6px 0"></div>
   <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:'<button id="licClose">Close</button>'}</div>
-  <p class="hint">The key is checked online, then works offline for up to 48 hours between checks. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
+  <p class="hint">The key is checked online, then works offline on this PC. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
  </div>
 </div>`;
  const done=()=>{$('licGate').classList.add('hide');licShow();res()};
@@ -3604,8 +3621,8 @@ function licGate(why){return new Promise(res=>{
  $('licKey').onkeydown=e=>{if(e.key==='Enter')$('licGo').click()};
 })}
 /* ---------- online license check: Firebase Firestore (licenses/{key}), device binding, 60 s heartbeat, 48 h offline grace ---------- */
-const LIC_FS='https://firestore.googleapis.com/v1/projects/omr-checker-e7962/databases/(default)/documents/licenses/',LIC_API='AIzaSyCLykYpp1Rg55nhrj54hPrJ8_RISrXEvVY',LIC_DEV='omr-device-id',LIC_OLS='omr-lic-online',LIC_GRACE=48*36e5,LIC_BEAT=6e4;
-const LIC_MSG={invalid:'Invalid License Key. Contact Admin.',blocked:'Access Suspended. Please clear your pending fee or contact admin.',other:'License already active on another PC. Ask Admin to Reset Device.',reset:'This license was reset by Admin. Tap "Check again" to activate it on this PC.',offline:'Internet connection required. This license could not be verified online within the last 48 hours. Connect to the internet and tap "Check again".'};
+const LIC_FS='https://firestore.googleapis.com/v1/projects/omr-checker-e7962/databases/(default)/documents/licenses/',LIC_API='AIzaSyCLykYpp1Rg55nhrj54hPrJ8_RISrXEvVY',LIC_DEV='omr-device-id',LIC_OLS='omr-lic-online',LIC_BEAT=6e4;
+const LIC_MSG={invalid:'Invalid License Key. Contact Admin.',blocked:'Access Suspended. Please clear your pending fee or contact admin.',other:'License already active on another PC. Ask Admin to Reset Device.',reset:'This license was reset by Admin. Tap "Check again" to activate it on this PC.',offline:'Internet connection required. This license has not been activated on this PC yet. Connect to the internet and tap "Check again".'};
 Object.freeze(LIC_MSG);
 let LICQ=Promise.resolve();
 /* The local records (trial counter and 48 h offline-grace stamp) are HMAC-signed with an internal salt + this PC's id. Editing them by hand
@@ -3663,11 +3680,11 @@ function licOverlay(on){let o=document.getElementById('licLock');
 function licLock(code,msg){LICO.lock=code;LICO.msg=msg;try{camClose()}catch(e){}licOverlay(true);try{licShow()}catch(e){}}
 function licUnlock(){if(!LICO.lock)return;LICO.lock='';LICO.msg='';licOverlay(false);try{licShow()}catch(e){}}
 function licDeny(R,code,msg){licRecSet({k:LIC.key,t:R.t||0,s:Math.max(R.s||0,Date.now()),L:code,M:msg});licLock(code,msg);licBeatStart();return{ok:false,locked:code}}
-function licOffline(why,R,kind,code){ // no answer from Firestore: allow up to 48 h since the last good online check
+function licOffline(why,R,kind,code){ // no answer from Firestore: an activated key stays open (expiry is enforced by licState)
  const now=Date.now();
  if(why==='activate')return{ok:false,net:true,msg:kind==='net'?'Internet is needed to activate a license key. Connect and try again.':'The license server refused the request ('+code+'). Contact Admin.'};
  if(R.L){licLock(R.L,R.M);licBeatStart();return{ok:false,locked:R.L}} // the last online answer was a lock, it stays until the server says otherwise
- if(R.t&&now-R.t<=LIC_GRACE&&now>=(R.s||0)-3e5){licRecSet({...R,s:Math.max(R.s||0,now)});licBeatStart();return{ok:true,offline:true}} // clock set back = no grace
+ if(R.t){licRecSet({...R,s:Math.max(R.s||0,now)});licBeatStart();return{ok:true,offline:true}}
  licLock('offline',LIC_MSG.offline);licBeatStart();return{ok:false,locked:'offline'}}
 function licBeatStart(){if(LICO.timer)return;LICO.timer=setInterval(()=>{if(navigator.onLine!==false)licOnline('beat').catch(()=>{})},LIC_BEAT);window.addEventListener('online',()=>licOnline('beat').catch(()=>{}))}
 function licOnline(why){const p=LICQ.then(()=>licRun(why),()=>licRun(why));LICQ=p.catch(()=>{});return p} // why: 'start' | 'beat' | 'activate'; one check at a time
@@ -3698,7 +3715,7 @@ async function licOnlineStart(){ // called once at startup
  const key=LIC.key;if(!key)return;
  const R=licRec(),k=licCheck(key);
  if(R.k===key&&R.L&&k.ok&&!k.expired)licLock(R.L,R.M); // locked by the last online check: stays locked even while offline
- if(R.k===key&&R.t&&!R.L&&Date.now()-R.t<=LIC_GRACE){licBeatStart();licOnline('start').catch(()=>{});return} // verified recently: open at once, re-check in the background
+ if(R.k===key&&R.t&&!R.L){licBeatStart();licOnline('start').catch(()=>{});return} // activated before: open at once, re-check in the background
  await licOnline('start').catch(()=>{})}
 async function licInit(){
  let a=null,b=null;LIC_ERR='';
@@ -4242,6 +4259,14 @@ function relContrast29(r,c){
   else if(t>=12&&s<=0.35*t&&t-s>=10&&r.erased?.[i]!==top){set(top,'');un[i]=true} // light pencil: scored, but flagged
   else if(t>=12)un[i]=true;                                          // unclear: keep earlier reading
  });
+ /* Eraser smudge: a lone mark far weaker than this student's usual marks is left blank (and flagged). Sheets shaded lightly all over are not affected. */
+ if([48,60,64,80].includes(r.ans.length)){
+  const T=F.map((row,i)=>{const a=r.ans[i];if(a<0||row[a]==null)return null;return Math.round(Math.min(1,Math.max(0,(row[a]-B[a])/(1-B[a])))*100)});
+  const v=T.filter(x=>x!=null),usual=v.length>=8?gdMed(v):0;
+  if(usual>=60)T.forEach((t,i)=>{if(t==null||t>=usual*0.55||(r.white&&r.white[i]>=0))return;
+   if(t>=usual*0.45){un[i]=true;return} /* borderline: keep it and flag */
+   r.ans[i]=-1;un[i]=true;if(r.hold)r.hold[i]=null;if(r.gdet)r.gdet[i]=-1;if(r.gflag)r.gflag[i]=''});
+ }
  if(r.hold)r.gheld=r.hold.filter(Boolean).length;
  r.gdouble=r.ans.filter(a=>a===-2).length;
  (r.must||[]).forEach((m,i)=>{if(m)un[i]=true}); /* never clear a flag raised by the eraser check */
