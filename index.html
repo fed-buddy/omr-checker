@@ -2183,7 +2183,7 @@ async function check(list,RES){
  const check25={at:new Date().toISOString(),by:USER.id,keys:Object.keys(c.keys),stack:mv||''};
  if(!list.every(f=>f.cameraWarning!==undefined))$('version25').checked=false;
  CHK++;busy=true;
- try{if(!await $('profSave').onclick()){busy=false;return}}catch{busy=false;return msg('Could not save exam setup.','bad')}stopReq=false;autoFmt=null;fc={};$('stop').classList.remove('hide');OCRBAD='';let done=0,named=0,fails=[];const nst={fails:0};let licStop=false,J=null;
+ try{if(!await $('profSave').onclick()){busy=false;return}}catch{busy=false;return msg('Could not save exam setup.','bad')}stopReq=false;autoFmt=null;fc={};$('stop').classList.remove('hide');OCRBAD='';let done=0,named=0,fails=[];const nst={fails:0};let licStop=false,took=0,J=null;
  try{
  if(!list.length)return;
  if(RES?.input25&&(list.length!==RES.input25.length||list.some((f,i)=>f.name!==RES.input25[i].name||f.size!==RES.input25[i].size)))return msg('Resume needs the same files in the same order.','warn');
@@ -2203,7 +2203,8 @@ async function check(list,RES){
    const plain=f.name+'|'+f.size+'|'+(p.i||1),bp=index25+'|'+plain;
    if(RES&&!RES.input25&&J.done.has(plain)){for(const old of rows)if(old.bid===J.id&&old.bp===plain){old.bp=bp;persist(old)}J.done.add(bp)}if(J&&J.done.has(bp)){if(p.url)URL.revokeObjectURL(p.url);freeCv26(p);continue}
    msg(`Checking ${p.name}`+(p.total>1?` (page ${p.i} of ${p.total})`:'')+`… ${done} sheet${done==1?'':'s'} done`);await new Promise(r=>setTimeout(r,10));
-   if(!licTake()){stopReq=true;licStop=true;if(p.url)URL.revokeObjectURL(p.url);try{camClose()}catch(e){}licGate('limit');break}
+   if(!licTake()){stopReq=true;licStop=true;if(p.url)URL.revokeObjectURL(p.url);try{camClose()}catch(e){}if(!took)licGate('limit');break} /* never interrupt sheets just scanned: the window opens only on the next new scan */
+   took++;
    let r0;const __t0=performance.now();try{autoFmt=null;r0=analyze(p.src,c)}catch(e){r0={err:'unexpected error while reading this sheet ('+((e&&e.message)||e)+')'}}
    try{r0=await rescue27(p.src,c,r0,f)}catch(e){console.error(e)}
    if(r0.err&&c.qg==='reject'){try{const q=qualityGate(p.src,null,c,r0.err);if(q.bad.length)r0={err:'Photo not graded. '+q.bad.join(' ')}}catch(e){}}
@@ -2247,7 +2248,7 @@ async function check(list,RES){
  }finally{activePages25=null;busy=false;$('stop').classList.add('hide');await ocrStop()}
  assignNames();assignRolls();GSIG=null;render();
  if(J){await flush();if(!FAILED.size&&!licStop&&!stopReq)await batchClear(J);render()}
- msg(`${done} sheet${done==1?'':'s'} checked`+(stopReq?' (stopped).':'.')+(Object.keys(fc).length?' Sheet type: '+Object.entries(fc).map(([k,v])=>FMT[k]+' ×'+v).join(', ')+'.':'')+(named?` ${named} name${named==1?'':'s'} read from the sheets.`:'')+(OCRBAD&&!award27()?` The name reader stopped (${OCRBAD}); type the names in the list.`:'')+(fails.length?` ${fails.length} could not be read: `+fails.slice(0,5).join(' | ')+(fails.length>5?` … and ${fails.length-5} more`:''):''),fails.length?'warn':'ok');
+ msg(`${done} sheet${done==1?'':'s'} checked`+(licStop&&took?' (free trial finished, the remaining sheets were not scanned).':stopReq?' (stopped).':'.')+(Object.keys(fc).length?' Sheet type: '+Object.entries(fc).map(([k,v])=>FMT[k]+' ×'+v).join(', ')+'.':'')+(named?` ${named} name${named==1?'':'s'} read from the sheets.`:'')+(OCRBAD&&!award27()?` The name reader stopped (${OCRBAD}); type the names in the list.`:'')+(fails.length?` ${fails.length} could not be read: `+fails.slice(0,5).join(' | ')+(fails.length>5?` … and ${fails.length-5} more`:''):''),fails.length?'warn':'ok');
  try{if(window.ux26api&&window.ux26api.cl27)window.ux26api.cl27.after(list)}catch(e){console.error(e)}
 }
 function normKeyText(t){const AI='٠١٢٣٤٥٦٧٨٩',EP='۰۱۲۳۴۵۶۷۸۹';t=t.replace(/[٠-٩۰-۹]/g,d=>{let i=AI.indexOf(d);if(i<0)i=EP.indexOf(d);return String(i)});
@@ -3046,12 +3047,12 @@ $('bSlips').onclick=()=>{const V=vis();if(!V.length)return msg('No checked sheet
  const qgrid=r=>{const key=r.key||c.key,wt=r.white||[],n=r.ans.length,cells=r.ans.map((a,i)=>{const whit=wt[i]>=0&&r.gf==='wrong',let_=a>=0?L[a]:'';let txt,mk,cl;
    if(r.zero?.[i]&&a===-1&&key[i]!=='DROP')return '<span>Q'+(i+1)+' ZERO</span>';if(['BONUS','DROP'].includes(key[i]))return '<span>Q'+(i+1)+' '+key[i]+'</span>';if(r.hold?.[i])return '<span>Needs review</span>';if(a===-2){txt='2×';mk='✗';cl='x'}else if(whit){txt=let_||'W';mk='✗';cl='x'}else if(a===-1){txt='';mk='–';cl='b'}else{txt=let_;const ok=correct21(r,i);mk=ok?'✓':'✗';cl=ok?'v':'x'}
    return `<span>Q${i+1}: ${txt} <i class="${cl}">${mk}</i></span>`});
-  const cols=10,rows=Math.ceil(n/cols),out=[];for(let rw=0;rw<rows;rw++)for(let cc=0;cc<cols;cc++){const ix=cc*rows+rw;out.push(ix<n?cells[ix]:'<span></span>')}
-  return `<div class="q${n>60?' dense':''}">${out.join('')}</div>`};
+  const cols=n>60?10:8,rows=Math.ceil(n/cols),out=[];for(let rw=0;rw<rows;rw++)for(let cc=0;cc<cols;cc++){const ix=cc*rows+rw;out.push(ix<n?cells[ix]:'<span></span>')}
+  return `<div class="q${n>60?' dense':''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${out.join('')}</div>`};
  const mpq=+(c.marksPerQuestion??c.mpq)||1,fm=v=>String(+(+v).toFixed(2));
  const slip=r=>`<div class="s"><h1 dir="auto">${esc(BRAND.name||'Result Slip')}</h1><div class="cl">${esc(r.test||'')}${r.cls?' · '+esc(r.cls):''}</div><div class="who"><span dir="auto">Name: <b>${esc(r.name||nm[zs(r.roll)]||'')}</b></span><span>Roll No: <b>${esc(r.roll)}</b></span></div><table><tr><th>Marks${$('urdu21').checked?' / نمبر':''}</th><th>%</th><th>Rank</th><th>Result${$('urdu21').checked?' / نتیجہ':''}</th><th>Right</th><th>Wrong</th><th>Blank</th></tr><tr><td><b>${fm(r.right*mpq)} / ${fm((r.right+r.wrong+r.blank)*mpq)}</b></td><td>${percent23(r)}</td><td>#${ranks.get(r)}</td><td><b>${isPass(r,c)?($('urdu21').checked?'PASS / کامیاب':'PASS'):($('urdu21').checked?'FAIL / ناکام':'FAIL')}</b></td><td>${r.right}</td><td>${r.wrong}</td><td>${r.blank}</td></tr></table>${qgrid(r)}<div class="ft"><div class="br">Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016038)</div><div class="sg">Teacher’s signature</div></div></div>`;
  const perSlip=W[0].ans.length>100?2:3;let body='';for(let i=0;i<W.length;i+=perSlip)body+=`<section>${W.slice(i,i+perSlip).map(slip).join('')}</section>`;
- printDoc('Result slips','section{break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.s{height:88mm;padding:2.5mm 3mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid;border-bottom:1px dashed #444}.s:last-child{border-bottom:0}.s h1{font-size:15px;font-weight:bold;text-align:center;margin:0}.cl{text-align:center;font-size:11px}.who{display:flex;justify-content:space-between;margin:1.5mm 0}.s table{flex:none}.s th,.s td{text-align:center;height:4.5mm}.q{display:grid;grid-template-columns:repeat(10,1fr);grid-auto-rows:4.2mm;margin-top:2mm;font-size:9.5px}.q.dense{grid-auto-rows:3.8mm;font-size:8.5px}.q span{border-bottom:1px solid #ddd;white-space:nowrap;padding-left:1mm}.q span:empty{border-bottom:0}.q i{font-style:normal;font-weight:400;font-size:11px}.q i.x{font-weight:700}.v{color:#0a7d33}.x{color:#c00018}.b{color:#555}.sg{margin-top:auto;align-self:flex-end;width:50mm;text-align:center;border-top:1px solid #000;padding-top:.5mm}.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:3mm}.ft .sg{margin-top:0;align-self:auto;flex:none}.br{font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap}'+(perSlip===2?'.s{height:131mm}':''),body)};
+ printDoc('Result slips','section{break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.s{height:88mm;padding:2.5mm 3mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid;border-bottom:1px dashed #444}.s:last-child{border-bottom:0}.s h1{font-size:15px;font-weight:bold;text-align:center;margin:0}.cl{text-align:center;font-size:11px}.who{display:flex;justify-content:space-between;margin:1.5mm 0}.s table{flex:none}.s th,.s td{text-align:center;height:4.5mm}.q{display:grid;width:100%;grid-auto-rows:4.2mm;margin-top:2mm;font-size:9.5px}.q.dense{grid-auto-rows:3.8mm;font-size:8.5px}.q span{border-bottom:1px solid #ddd;white-space:nowrap;padding-left:1mm}.q span:empty{border-bottom:0}.q i{font-style:normal;font-weight:400;font-size:11px}.q i.x{font-weight:700}.v{color:#0a7d33}.x{color:#c00018}.b{color:#555}.sg{margin-top:auto;align-self:flex-end;width:50mm;text-align:center;border-top:1px solid #000;padding-top:.5mm}.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:3mm}.ft .sg{margin-top:0;align-self:auto;flex:none}.br{font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap}'+(perSlip===2?'.s{height:131mm}':''),body)};
 
 /* ---------- review and correct ---------- */
 let DUPS=null;
@@ -3582,6 +3583,7 @@ function licGate(why){return new Promise(res=>{
  const title=first?'Welcome to FedBuddy':s.online?'License problem':s.mode==='expired'?'License expired':s.mode==='locked'?'Free trial finished':'License';
  const pill=first?'New Installation \u2022 Activation Required':s.online?'License Problem \u2022 Action Required':s.mode==='expired'?'License Expired \u2022 Renewal Required':s.mode==='locked'?'Free Trial Finished \u2022 Activation Required':'License \u2022 Enter or Change Key';
  box.classList.add('fbLic2');
+ const over=s.mode==='locked'&&!s.online&&!s.bad; /* free trial used up */
  box.innerHTML=`<div class="fbShell">
  <div class="fbBrand">
   <div class="fbHead"><div class="fbLogo">${FB_LOGO}</div><div class="fbHeadTx"><h1 class="fbTitle"><span class="fbGold">FedBuddy</span></h1><span class="fbPill">FBISE Edition \u2022 50% MCQs</span></div></div>
@@ -3600,10 +3602,10 @@ function licGate(why){return new Promise(res=>{
   </div>
  </div>
  <div class="fbForm">
-  <h2 class="fbFormTitle">${title}</h2><p class="hint fbFormSub">${esc(licText())}</p>
+  <h2 class="fbFormTitle">${title}</h2><p class="hint fbFormSub">${esc(over?'Your free trial has finished. Please contact the Admin (WhatsApp: +92 307 3016839) to get a license key, or close this window to view and print your already scanned sheets.':licText())}</p>
   <label for="licKey">License key</label><input id="licKey" placeholder="S2-20271231-\u2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <div id="licErr" class="bad" style="min-height:1.3em;margin:6px 0"></div>
-  <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:'<button id="licClose">Close</button>'}</div>
+  <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:`<button id="licClose">${over?'View / Print Scanned Sheets':'Close'}</button>`}</div>
   <p class="hint">The key is checked online, then works offline on this PC. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
  </div>
 </div>`;
@@ -3617,7 +3619,7 @@ function licGate(why){return new Promise(res=>{
   go.disabled=false;$('licErr').textContent='';if(ro.net){LIC.key=pk;$('licErr').textContent=ro.msg;return} // no internet: nothing is saved. A key Firestore rejects is saved, so the lock overlay stays
   LIC.key=v.toUpperCase().replace(/\s+/g,'');LIC.started=true;LIC.last=Math.max(LIC.last||0,Date.now());licSave();brandSave();brandApply();brandSave();done()};
  const t=$('licTrial');if(t)t.onclick=()=>{LIC.started=true;LIC.last=Date.now();licSave();done()};
- const c=$('licClose');if(c)c.onclick=done;
+ const c=$('licClose');if(c)c.onclick=()=>{done();if(over){const t=document.querySelector('#tabs [data-t="results"]');if(t)t.click()}};
  $('licKey').onkeydown=e=>{if(e.key==='Enter')$('licGo').click()};
 })}
 /* ---------- online license check: Firebase Firestore (licenses/{key}), device binding, 60 s heartbeat, 48 h offline grace ---------- */
