@@ -1611,10 +1611,16 @@ function adaptGrid(H,T,bub,fast){
  const uniq=v=>{v=[...v].sort((a,b)=>a-b);const o=[];for(const x of v)if(!o.length||x-o[o.length-1]>T.r)o.push(x);return o};
  const box=idx=>{let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;idx.forEach(q=>T.q[q].forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}));return {x0,x1,y0,y1}};
  const fit1=(vals,cols,c0,span)=>{if(!vals.length)return [1,0];let lo=Infinity,hi=-Infinity;for(const v of vals){if(v<lo)lo=v;if(v>hi)hi=v}
-  const off=Math.floor(lo-span),N=Math.ceil(hi+span)-off+1,hs=new Float32Array(N);for(const v of vals){const a=Math.max(0,Math.ceil(v-tol-off)),b=Math.min(N-1,Math.floor(v+tol-off));for(let i=a;i<=b;i++)hs[i]++}
+  const off=Math.floor(lo-span),N=Math.ceil(hi+span)-off+1,hs=new Int32Array(N);for(const v of vals){const a=Math.max(0,Math.ceil(v-tol-off)),b=Math.min(N-1,Math.floor(v+tol-off));for(let i=a;i<=b;i++)hs[i]++}
   const st=fast?0.004:0.002,dt=fast?2:1;let best=[1,0],bs=-1;
-  for(let s=0.85;s<=1.18;s+=st)for(let d=-span;d<=span;d+=dt){let t=0;for(const c of cols){const k=Math.round(c0+s*(c-c0)+d)-off;if(k>=0&&k<N)t+=hs[k]}
-   t-=(Math.abs(s-1)*2+Math.abs(d)/span*0.5);if(t>bs){bs=t;best=[s,d]}}return best};
+  /* same search and same scores as before, but each column is added for all shifts in one pass (several times faster) */
+  const D=[];for(let d=-span;d<=span;d+=dt)D.push(d);const nd=D.length,PD=D.map(d=>Math.abs(d)/span*0.5),S=new Int32Array(nd),nc=cols.length,B=new Float64Array(nc),K=new Int32Array(nc);
+  for(let s=0.85;s<=1.18;s+=st){let near=false;for(let j=0;j<nc;j++){const b=c0+s*(cols[j]-c0),x=b+D[0],r=Math.round(x);B[j]=b;K[j]=r-off;if(Math.abs(x-r)>0.499999)near=true}
+   S.fill(0);
+   for(let j=0;j<nc;j++){if(near){const b=B[j];for(let n=0;n<nd;n++){const k=Math.round(b+D[n])-off;if(k>=0&&k<N)S[n]+=hs[k]}continue}
+    const k=K[j],a=k<0?Math.ceil(-k/dt):0,z=Math.min(nd-1,Math.floor((N-1-k)/dt));for(let n=a,q=k+a*dt;n<=z;n++,q+=dt)S[n]+=hs[q]}
+   const ps=Math.abs(s-1)*2;for(let n=0;n<nd;n++){const t=S[n]-(ps+PD[n]);if(t>bs){bs=t;best=[s,D[n]]}}}
+  return best};
  const MX=new Array(T.q.length),MY=new Array(T.q.length),m=T.r*3.5;
  for(const ax of [0,1])for(const B of (ax?G.yb:G.xb)){const b=box(B.i),span=T.r*B.sp,sx=ax?m:m+span,sy=ax?m+span:m;
   const inB=D.filter(([u,v])=>u>b.x0-sx&&u<b.x1+sx&&v>b.y0-sy&&v<b.y1+sy),c0=ax?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
@@ -1665,9 +1671,19 @@ function analyzeOfficial(src,nq,T=OFF){
  if(best.err||best.fit<0.85){const q=corners30(src);if(q){const keep=FORCE27;FORCE27=q;try{const r=analyzeOfficial1(src,nq,HSS80B);if(!r.err){r.faded=false;take(r)}}finally{FORCE27=keep}}}
  return best;
 }
+/* The same page is tried against several sheet layouts in one go: prepare the picture once and reuse it (kept only until this turn of work ends). */
+let PREP31=null;
+function prep31(src){const p=PREP31;
+ if(p&&p.src===src&&p.sw===src.width&&p.sh===src.height&&p.c===channel21&&p.s===second21){const cv=document.createElement('canvas');cv.width=p.w;cv.height=p.h;cv.getContext('2d',{willReadFrequently:true}).drawImage(p.cv,0,0);return {cv,g:p.g,w:p.w,h:p.h,b:p.b,st:p.st}}
+ const {cv,g,w,h}=toGray(src),b=binarize(g,w,h),{st}=comps(b,w,h);
+ const keep=document.createElement('canvas');keep.width=w;keep.height=h;keep.getContext('2d',{willReadFrequently:true}).drawImage(cv,0,0);
+ if(PREP31)PREP31.cv.width=PREP31.cv.height=0;
+ const q=PREP31={src,sw:src.width,sh:src.height,c:channel21,s:second21,cv:keep,g,w,h,b,st};setTimeout(()=>{if(PREP31===q){keep.width=keep.height=0;PREP31=null}},0);
+ return {cv,g,w,h,b,st};
+}
 function analyzeOfficial1(src,nq,T=OFF){
  if(nq&&nq!==T.q.length)return {err:'The page layout requires '+T.q.length+' answers. Check the key and sheet type.'};
- const {cv,g,w,h}=toGray(src),b=binarize(g,w,h),{st}=comps(b,w,h),frac=makeFrac(b,w,h),id=(x,y)=>[x,y];
+ const {cv,g,w,h,b,st}=prep31(src),frac=makeFrac(b,w,h),id=(x,y)=>[x,y];
  const len=p=>Math.hypot(p[0],p[1]),BUB=bubCands(st);
  const sq=st.filter(s=>{const bw=s.x1-s.x0+1,bh=s.y1-s.y0+1;return s.a>w*h*(RELAX27?0.0001:0.0002)&&s.a<w*h*0.02&&bw/bh>(RELAX27?0.5:0.6)&&bw/bh<(RELAX27?2:1.67)&&s.a/(bw*bh)>(RELAX27?0.68:0.8)}).map(s=>({a:s.a,f:s.a/((s.x1-s.x0+1)*(s.y1-s.y0+1)),x:(s.x0+s.x1)/2,y:(s.y0+s.y1)/2}));
  let sets=slipSets(sq,T);if(!sets.length){const m=findMarks(sq);if(m)sets=[m]}
@@ -1725,6 +1741,16 @@ function flatten27(src){const w=src.width,h=src.height,cv=document.createElement
  {const H=new Uint32Array(256);for(let i=0;i<g.length;i++)H[g[i]]++;let lo=0,n=0;while(lo<230&&(n+=H[lo])<g.length*0.01)lo++;lo=Math.max(25,lo);
   for(let i=0;i<g.length;i++){const v=Math.max(0,Math.min(255,(g[i]-lo)*255/Math.max(12,240-lo)));d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255}}
  x.putImageData(im,0,0);return cv}
+/* Grid safety (official answer sheets): a grid that does not line up is refused; a soft photo gets every answer flagged.
+   Thresholds measured on 247 school scans (fit 0.98 or higher, sharpness 0.44 or higher) and on damaged copies of them. */
+const GRID_MIN30=0.9,GRID_SOFT_MIN30=0.95,OFFICIAL30=['ssc','official','learned'];
+function grid30(src,r,strict){
+ if(r.sharp==null){try{qualityGate(src,r,cfg())}catch(e){console.warn(e)}}
+ const soft=r.sharp!=null&&r.sharp<BLUR_WARN;r.soft30=soft;
+ if(r.fit!=null&&(r.fit<GRID_MIN30||soft&&r.fit<GRID_SOFT_MIN30))return 'The answer circles on this photo could not be lined up reliably, so no answers were read. Lay the sheet flat in even light, hold the phone directly above it and keep it still, or scan it.';
+ if(soft&&strict)return 'The photo is too soft to read reliably. Hold the phone still, let it focus and take it again, or scan the sheet.';
+ return '';
+}
 async function rescue27(src,c,r0,file){
  const T=SSCM[c.mode]?SSCM[c.mode].t():(c.mode==='auto'?SSCT[c.key.length]:null);if(!T||c.key.length!==T.q.length)return r0;
  if(!r0.err&&!['grid','table'].includes(r0.fmt)&&!(r0.fit<0.75)){if(r0.fit>=0.85&&r0.mk27&&CALF27!==file){CAL27=r0.mk27;CALF27=file}return r0}
@@ -1737,7 +1763,10 @@ async function rescue27(src,c,r0,file){
   if(CAL27)take(run(norm,CAL27),true);
   if(!best||best.fit<0.45)take(run(norm,CAL27||[[.06,.06],[.94,.06],[.94,.94],[.06,.94]]),true)}
  if(!best||(!r0.err&&r0.fmt==='ssc'&&r0.fit>=best.fit)){norm.width=norm.height=0;if(best&&best.cv)best.cv.width=best.cv.height=0;return r0}
- [best,...(best.more||[])].forEach(x=>{x.fmt='ssc';x.rescued27=true;x.guess27=forced||x.fit<0.75});norm.width=norm.height=0;return best}
+ [best,...(best.more||[])].forEach(x=>{x.fmt='ssc';x.rescued27=true;x.guess27=forced||x.fit<0.75});norm.width=norm.height=0;
+ /* a poorly aligned guess reads mostly wrong letters: refuse it rather than show it as marks */
+ if([best,...(best.more||[])].some(x=>x.guess27&&x.fit<0.85)){if(best.cv)best.cv.width=best.cv.height=0;return {err:'The sheet could not be lined up, so no answers were read from it. Retake the photo flat and straight from above, with the whole sheet and all 4 corner squares visible, or type the answers by hand.'}}
+ return best}
 /* ---------- automatic sheet-type detection ---------- */
 const FMT={marker:'Printed sheet',official:'Official HSSC',learned:'Learned design',ssc:'Official sheet',table:'Old table sheet',grid:'Plain circle sheet',universal:'Universal Custom OMR'};
 let autoFmt=null,fc={};
@@ -1751,13 +1780,28 @@ function autoAnalyze(src,c){
  const got=[];
  for(const f of order){const x=run(f);if(!x)continue;got.push(x);if(x.fit>=0.85)break}
  got.sort((a,b)=>b.fit-a.fit);const best=got[0];
- if(best&&(best.f==='official'||best.f==='learned'||best.f==='ssc')&&best.fit<0.75&&!got.some(x=>x!==best&&x.fit>=0.45))return {err:'This sheet does not match the stored sheet layout well enough to read safely. Choose "Plain circle sheet" as the sheet type, or type the answers by hand.'};
- if(best&&(best.f==='grid'||best.f==='table')&&SSCT[c.key.length]&&(got.some(x=>x.f==='ssc'||x.f==='official')||String($('preset25').value).split('|').length===3))return {err:'This photo could not be lined up with the official answer-sheet layout (corner squares and printed bubbles), so the questions could not be numbered safely. Retake the photo closer, in focus and in even light (the sheet should fill the picture). To force the generic reader anyway, choose "Plain circle sheet" as the sheet type.'};
+ if(best&&(best.f==='official'||best.f==='learned'||best.f==='ssc')&&best.fit<0.75&&!got.some(x=>x!==best&&x.fit>=0.45))return {err:'This sheet does not match the stored sheet layout well enough to read safely. Retake the photo flat and in focus with all 4 corner squares visible, or type the answers by hand.'};
+ if(best&&(best.f==='grid'||best.f==='table')&&SSCT[c.key.length]&&(got.some(x=>x.f==='ssc'||x.f==='official')||String($('preset25').value).split('|').length===3))return {err:'This photo could not be lined up with the official answer-sheet layout (corner squares and printed bubbles), so the questions could not be numbered safely. Retake the photo closer, in focus and in even light (the sheet should fill the picture).'};
  if(!best||best.fit<0.45)return {err:'Could not recognise the sheet type. Make sure the whole sheet is in the photo (all corner squares, all four tables, or every row of bubbles), or choose the sheet type by hand.'};
  const second=got[1],warn=best.fit<0.65||!!(second&&second.fit>=0.45&&best.fit-second.fit<0.15);
 
  [best.r,...(best.r.more||[])].forEach(x=>{x.fmt=best.f;x.fmtWarn=warn||!!x.fmtWarn});
  return best.r;
+}
+/* Official SSC/HSSC answer sheets must never go to the generic circle/table reader: it mis-numbers the questions */
+function officialGuard(src,c){
+ const n=c.key.length;if(!SSCT[n])return null;
+ let best=null,bf='';
+ for(const f of ['ssc','official']){let r=null;try{r=f==='ssc'?analyzeOfficial(src,n,SSCT[n]):analyzeOfficial(src,n)}catch(e){r=null}
+  if(r&&!r.err&&(!best||(r.fit||0)>(best.fit||0))){best=r;bf=f}if(best&&best.fit>=0.85)break}
+ if(best&&best.fit>=0.85){[best,...(best.more||[])].forEach(x=>{x.fmt=bf});return best}
+ /* dark or uneven scan: try again on a lighting-corrected copy, as Automatic mode does */
+ {let r=null,norm=null;try{norm=flatten27(src);RELAX27=true;r=analyzeOfficial(norm,n,SSCT[n])}catch(e){r=null}finally{RELAX27=false}
+  if(r&&!r.err&&r.fit>=0.85){[r,...(r.more||[])].forEach(x=>{x.fmt='ssc';x.rescued27=true});norm.width=norm.height=0;return r}
+  if(r&&!r.err&&(!best||r.fit>best.fit))best=r;if(norm)norm.width=norm.height=0}
+ let marks=null;try{const {cv,g,w,h}=toGray(src,1600);marks=findMarks(blobs(binarize(g,w,h),w,h));cv.width=cv.height=0}catch(e){}
+ if((best&&best.fit>=0.45)||marks)return {err:'This is an official answer sheet, but it could not be lined up well enough to number the questions safely. Retake the photo closer, flat and in focus, with all 4 corner squares visible, or type the answers by hand.'};
+ return null;
 }
 function analyze(src,c){
  if(c&&c.mode==='universal'&&window.univAnalyze30)return window.univAnalyze30(src,c); /* Universal Custom OMR hook */
@@ -1765,8 +1809,8 @@ function analyze(src,c){
  if(SSCM[c.mode])return analyzeOfficial(src,c.key.length,SSCM[c.mode].t());
  if(c.mode==='official')return analyzeOfficial(src,c.key.length);
  if(c.mode==='learned'){const T=getTpl();if(!T)return {err:'Load the answer-key sheet of this design first, so the layout can be learned.'};return analyzeOfficial(src,c.key.length,T)}
- if(c.mode==='table')return analyzeTable(src,c.key.length,c.nopt);
- if(c.mode==='grid')return analyzeGrid(src,c.key.length,c.nopt);
+ if(c.mode==='table'||c.mode==='grid'){const o=officialGuard(src,c);if(o)return o;
+  return c.mode==='table'?analyzeTable(src,c.key.length,c.nopt):analyzeGrid(src,c.key.length,c.nopt)}
  const {cv,g,w,h}=toGray(src),b=binarize(g,w,h),G=layout(c);
  const m=findMarks(blobs(b,w,h));
  if(!m)return {err:'Could not find the 4 black corner squares. Retake the photo with the whole sheet visible.'};
@@ -1883,6 +1927,82 @@ function classifyRow(st,base,rb0){
 }
 /* a check that cannot run must never pass silently: flag every question for review */
 function failCheck29(r,msg){if(!r||!r.ans)return;r.must=r.ans.map(()=>true);r.unsure=r.must.slice();r.qwarn=[r.qwarn,msg].filter(Boolean).join(' ')}
+/* weak-mark review: share of each bubble that is really inked. Only ADDS review flags, never changes an answer. */
+function bubbleCover(r){
+ if(!r||!r.pos||!r.pos.length||!r.cv||!r.ans||r.pos.length!==r.ans.length)return null;
+ const cv=r.cv,w=cv.width,h=cv.height,im=cv.getContext('2d').getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++)g[i]=(im[i*4]*299+im[i*4+1]*587+im[i*4+2]*114)/1000;
+ const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[s.length>>1]:0},sp=[],rr=[];
+ r.pos.forEach(row=>row.forEach((p,k)=>{rr.push(p[2]);if(k)sp.push(Math.hypot(p[0]-row[k-1][0],p[1]-row[k-1][1]))}));
+ if(!sp.length)return null;
+ const rb=Math.max(3,Math.min(0.8*med(rr),0.34*med(sp))),rc=rb*0.82;
+ const px=r.pos.map(row=>row.map(p=>{const cx=p[0],cy=p[1],v=[],ring=[];
+  for(let y=Math.floor(cy-rb*1.9);y<=cy+rb*1.9;y++)for(let x=Math.floor(cx-rb*1.9);x<=cx+rb*1.9;x++){if(x<0||y<0||x>=w||y>=h)continue;const e=Math.hypot(x-cx,y-cy);if(e<=rc)v.push(g[y*w+x]);else if(e>=rb*1.4&&e<=rb*1.9)ring.push(g[y*w+x])}
+  ring.sort((a,b)=>a-b);const P=Math.max(40,ring.length?ring[Math.floor(ring.length*0.85)]:255);return v.map(q=>Math.max(0,1-q/P))}));
+ const ink=[];r.ans.forEach((a,i)=>{if(a>=0&&px[i][a]&&px[i][a].length){const s=px[i][a].slice().sort((x,y)=>x-y);ink.push(s[Math.floor(s.length*0.7)])}});
+ const th=Math.max(0.2,0.55*(ink.length?med(ink):0.6));
+ return px.map(row=>row.map(v=>v.length?Math.round(1000*v.filter(d=>d>=th).length/v.length)/1000:null));
+}
+const MARK_PART=0.75,MARK_SECOND=0.12; // shares of this sheet's usual full mark; calibrated on 247 real sheets
+/* second-mark check: extra ink in a bubble compared with this sheet's own clean print of the same letter */
+function extraInk31(r){
+ if(!r||!r.pos||!r.pos.length||!r.cv||!r.ans||r.pos.length!==r.ans.length)return null;
+ const cv=r.cv,W=cv.width,H=cv.height,im=cv.getContext('2d').getImageData(0,0,W,H).data;
+ const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[s.length>>1]:0},sp=[],rr=[];
+ r.pos.forEach(row=>row.forEach((p,k)=>{rr.push(p[2]);if(k)sp.push(Math.hypot(p[0]-row[k-1][0],p[1]-row[k-1][1]))}));
+ if(!sp.length)return null;
+ const rb=Math.max(3,Math.min(0.8*med(rr),0.34*med(sp)));
+ /* patches are resampled to one size so that every sheet and photo is judged alike */
+ const R=10,M=14,SH=3,N=2*M+1,B=N+2*SH,sc=rb/R;
+ const lum=(x,y)=>{const xi=Math.max(0,Math.min(W-2,Math.floor(x))),yi=Math.max(0,Math.min(H-2,Math.floor(y))),fx=Math.max(0,Math.min(1,x-xi)),fy=Math.max(0,Math.min(1,y-yi)),j=(yi*W+xi)*4,L=o=>(im[o]*299+im[o+1]*587+im[o+2]*114)/1000;
+  return L(j)*(1-fx)*(1-fy)+L(j+4)*fx*(1-fy)+L(j+W*4)*(1-fx)*fy+L(j+W*4+4)*fx*fy};
+ const big=r.pos.map(row=>row.map(p=>{const a=new Float32Array(B*B),ring=[];
+  for(let y=0;y<B;y++)for(let x=0;x<B;x++){const dx=x-M-SH,dy=y-M-SH;a[y*B+x]=lum(p[0]+dx*sc,p[1]+dy*sc)}
+  for(let t=0;t<64;t++){const an=t*Math.PI/32;ring.push(lum(p[0]+Math.cos(an)*rb*1.65,p[1]+Math.sin(an)*rb*1.65))}
+  ring.sort((x,y)=>x-y);const P=Math.max(40,ring[54]);for(let i=0;i<a.length;i++)a[i]=Math.max(0,1-a[i]/P);return a}));
+ const nopt=r.pos[0].length,crop=(a,sx,sy)=>{const o=new Float32Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)o[y*N+x]=a[(y+SH+sy)*B+x+SH+sx];return o};
+ const median=list=>{const o=new Float32Array(N*N),v=new Float32Array(list.length);for(let i=0;i<N*N;i++){for(let j=0;j<list.length;j++)v[j]=list[j][i];v.sort();o[i]=v[list.length>>1]}return o};
+ const align=(a,T)=>{let best=1e9,out=null,bx=0,by=0;for(let sy=-SH;sy<=SH;sy++)for(let sx=-SH;sx<=SH;sx++){let e=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const d=a[(y+SH+sy)*B+x+SH+sx]-T[y*N+x];e+=Math.min(0.5,d<0?-d:d)}if(e<best){best=e;bx=sx;by=sy}}return crop(a,bx,by)};
+ const T=[],AL=r.pos.map(()=>new Array(nopt));
+ for(let k=0;k<nopt;k++){const idx=r.pos.map((_,i)=>i).filter(i=>r.ans[i]!==k);if(idx.length<6)return null;
+  let t=median(idx.map(i=>crop(big[i][k],0,0)));
+  for(let it=0;it<2;it++){r.pos.forEach((_,i)=>AL[i][k]=align(big[i][k],t));t=median(idx.map(i=>AL[i][k]))}
+  T[k]=t}
+ /* largest patch of ink that the clean print does not have: [faint ink away from print, strong ink overlapping print] */
+ const m=new Uint8Array(N*N),st=[],area=Math.PI*R*R,inR=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(Math.hypot(x-M,y-M)<=R*1.3)inR.push(y*N+x);
+ const blobOf=(a,t,del,dil)=>{m.fill(0);for(const c of inR){let hi=t[c];if(dil)for(let v=-N;v<=N;v+=N)for(let u=-1;u<=1;u++){const q=t[c+v+u];if(q>hi)hi=q}if(a[c]-hi>del)m[c]=1}
+  let blob=0;for(const i0 of inR)if(m[i0]===1){let n=0;st.push(i0);m[i0]=2;while(st.length){const c=st.pop();n++;for(const q of [c-1,c+1,c-N,c+N,c-N-1,c-N+1,c+N-1,c+N+1])if(m[q]===1){m[q]=2;st.push(q)}}if(n>blob)blob=n}
+  return blob/area};
+ /* solid core: a dot drawn over the printed letter adds little new ink, but makes a filled patch that thin letter strokes do not have */
+ const solid=(a,th,c)=>{for(let v=-N;v<=N;v+=N)for(let u=-1;u<=1;u++)if(!(a[c+v+u]>th))return false;return true};
+ const inner=inR.filter(c=>Math.hypot(c%N-M,(c/N|0)-M)<=R*0.75);
+ const coreOf=(a,t,th)=>{m.fill(0);for(const c of inner){if(!solid(a,th,c))continue;let had=false;for(let v=-N;v<=N&&!had;v+=N)for(let u=-1;u<=1;u++)if(solid(t,th,c+v+u)){had=true;break}if(!had)m[c]=1}
+  let blob=0;for(const i0 of inner)if(m[i0]===1){let n=0;st.push(i0);m[i0]=2;while(st.length){const c=st.pop();n++;for(const q of [c-1,c+1,c-N,c+N,c-N-1,c-N+1,c+N-1,c+N+1])if(m[q]===1){m[q]=2;st.push(q)}}if(n>blob)blob=n}
+  return blob/area};
+ return r.pos.map((row,i)=>row.map((p,k)=>[blobOf(AL[i][k],T[k],0.12,true),blobOf(AL[i][k],T[k],0.18,false),coreOf(AL[i][k],T[k],0.5)]));
+}
+const EXTRA_DIL=0.03,EXTRA_RAW=0.07,EXTRA_CORE=0.015; // patch size as a share of the bubble; set on the school's real sheets and drawn marks
+/* flags any second bubble that carries a ring or dot, even over the printed letter. Only ADDS review flags. */
+function secondMark31(r){
+ let X=null;try{X=extraInk31(r)}catch(e){console.warn(e)}
+ if(!X){if(r&&r.pos&&r.pos.length)r.qwarn=[r.qwarn,'Second-mark check could not run.'].filter(Boolean).join(' ');return 0}
+ const un=r.unsure||(r.unsure=r.ans.map(()=>false)),must=r.must||(r.must=[]);let n=0;
+ r.ans.forEach((a,i)=>{if(a<0)return;if(X[i].some((v,k)=>k!==a&&(v[0]>=EXTRA_DIL||v[1]>=EXTRA_RAW||v[2]>=EXTRA_CORE))){if(!un[i])n++;un[i]=true;must[i]=true}});
+ return n}
+function markReview(r){
+ /* every blank answer is shown to the teacher: a ring or faint dot can look empty to the reader */
+ let blanks=0;if(r&&Array.isArray(r.ans)){const un=r.unsure||(r.unsure=r.ans.map(()=>false)),must=r.must||(r.must=[]);r.ans.forEach((a,i)=>{if(a===-1){if(!un[i])blanks++;un[i]=true;must[i]=true}})}
+ if(r&&r.pos&&r.pos.length)blanks+=secondMark31(r);
+ let C=null;try{C=bubbleCover(r)}catch(e){}
+ if(!C){if(r&&r.pos&&r.pos.length)r.qwarn=[r.qwarn,'Weak-mark check could not run.'].filter(Boolean).join(' ');return blanks}
+ const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?(s[(n-1)>>1]+s[n>>1])/2:0};
+ const base=C[0].map((_,k)=>med(C.filter((row,i)=>r.ans[i]!==k&&row[k]!=null).map(row=>row[k])));
+ const ex=C.map(row=>row.map((v,k)=>v==null?0:v-base[k])),usual=med(ex.filter((_,i)=>r.ans[i]>=0).map((row,_)=>Math.max(...row)));
+ if(!(usual>0.25))return blanks;
+ const un=r.unsure||(r.unsure=r.ans.map(()=>false)),must=r.must||(r.must=[]);let n=0;
+ r.ans.forEach((a,i)=>{if(a<-1)return;const q=ex[i].map(v=>v/usual),other=Math.max(...q.filter((_,k)=>k!==a));
+  if((a>=0&&q[a]<MARK_PART)||other>MARK_SECOND){if(!un[i])n++;un[i]=true;must[i]=true}});
+ return n+blanks}
 function refineBubbles(r){
  if(!r||!r.pos||!r.pos.length||!r.cv||!r.ans||r.pos.length!==r.ans.length)return r;
  const cv=r.cv,w=cv.width,h=cv.height,im=cv.getContext('2d').getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
@@ -2109,7 +2229,7 @@ function grade(r,c){
  const total=round25(possible),net=round25(earned-loss),marks=c.negative?net:Math.max(0,net);
  return {rules21:snapshot21(c),right,wrong,blank,multi,nErased:nE,nWhite:nW,loss:round25(loss),marks,total,passPct:c.pass,key,keys:c.keys||null,ver:ver||'',verMissing,gm:c.mpq,gn:c.neg,gp:c.pen||null,gq:c.nq,gf:c.fluid||'allow',pct:total?marks*100/total:0};
 }
-const BLUR_BAD=0.2,BLUR_WARN=0.28;
+const BLUR_BAD=0.2,BLUR_WARN=0.38;
 const QCORNER='One or more of the 4 black corner squares is hidden, cut off or too faint. Lay the sheet flat, keep all four corners inside the picture with a little table showing around them, and take the photo again.';
 const CWARN='Not all 4 black corner squares are clearly visible. Check the marked sheet picture; if circles do not sit on the bubbles, retake the photo with all four corners in view.';
 /* V27: Faded Corners OK */
@@ -2183,7 +2303,7 @@ async function check(list,RES){
  const check25={at:new Date().toISOString(),by:USER.id,keys:Object.keys(c.keys),stack:mv||''};
  if(!list.every(f=>f.cameraWarning!==undefined))$('version25').checked=false;
  CHK++;busy=true;
- try{if(!await $('profSave').onclick()){busy=false;return}}catch{busy=false;return msg('Could not save exam setup.','bad')}stopReq=false;autoFmt=null;fc={};$('stop').classList.remove('hide');OCRBAD='';let done=0,named=0,fails=[];const nst={fails:0};let licStop=false,took=0,J=null;
+ try{if(!await $('profSave').onclick()){busy=false;return}}catch{busy=false;return msg('Could not save exam setup.','bad')}stopReq=false;autoFmt=null;fc={};$('stop').classList.remove('hide');OCRBAD='';let done=0,named=0,fails=[];const nst={fails:0};let licStop=false,J=null;
  try{
  if(!list.length)return;
  if(RES?.input25&&(list.length!==RES.input25.length||list.some((f,i)=>f.name!==RES.input25[i].name||f.size!==RES.input25[i].size)))return msg('Resume needs the same files in the same order.','warn');
@@ -2203,8 +2323,7 @@ async function check(list,RES){
    const plain=f.name+'|'+f.size+'|'+(p.i||1),bp=index25+'|'+plain;
    if(RES&&!RES.input25&&J.done.has(plain)){for(const old of rows)if(old.bid===J.id&&old.bp===plain){old.bp=bp;persist(old)}J.done.add(bp)}if(J&&J.done.has(bp)){if(p.url)URL.revokeObjectURL(p.url);freeCv26(p);continue}
    msg(`Checking ${p.name}`+(p.total>1?` (page ${p.i} of ${p.total})`:'')+`… ${done} sheet${done==1?'':'s'} done`);await new Promise(r=>setTimeout(r,10));
-   if(!licTake()){stopReq=true;licStop=true;if(p.url)URL.revokeObjectURL(p.url);try{camClose()}catch(e){}if(!took)licGate('limit');break} /* never interrupt sheets just scanned: the window opens only on the next new scan */
-   took++;
+   if(!licTake()){stopReq=true;licStop=true;if(p.url)URL.revokeObjectURL(p.url);try{camClose()}catch(e){}licGate('limit');break}
    let r0;const __t0=performance.now();try{autoFmt=null;r0=analyze(p.src,c)}catch(e){r0={err:'unexpected error while reading this sheet ('+((e&&e.message)||e)+')'}}
    try{r0=await rescue27(p.src,c,r0,f)}catch(e){console.error(e)}
    if(r0.err&&c.qg==='reject'){try{const q=qualityGate(p.src,null,c,r0.err);if(q.bad.length)r0={err:'Photo not graded. '+q.bad.join(' ')}}catch(e){}}
@@ -2215,8 +2334,10 @@ async function check(list,RES){
     if(!r0.err&&c.pen&&(c.pen.e||c.pen.b))all0.forEach(x=>{try{refineBubbles(x)}catch(e){console.warn(e);failCheck29(x,'Eraser check failed. Check every answer.')}})}
    if(!r0.err){try{for(const x of [r0,...(r0.more||[])]){const gr=guardSheet(x,c);if(gr&&gr.err){if(x.fmt==='ssc'||SSCM[c.mode]){x.guard27=gr.err;continue}r0={err:gr.err};break}}}catch(e){r0={err:'Grid checks could not complete. Inspect manually.'}}}if(!r0.err)for(const x of [r0,...(r0.more||[])]){
  if(x.mismatch23){r0={err:x.mismatch23,block23:x.mismatch23};break}if(x.ans.length!==c.nq){r0={err:'Question count does not match this page.'};break}
+ if(OFFICIAL30.includes(x.fmt||(SSCM[c.mode]?'ssc':''))){const why=grid30(p.src,x,c.qg==='reject');if(why){r0={err:why};break}}
  await inspect21(x,c,p.extra24||p.src,!!r0.more?.length)
- if(!x.guess27&&!x.guard27){try{relContrast29(x,c)}catch(e){console.warn(e);failCheck29(x,'Light-mark check failed. Check every answer.')}}
+ if(!x.guess27&&!x.guard27){try{markReview(x)}catch(e){console.warn(e);failCheck29(x,'Weak-mark check failed. Check every answer.')}try{relContrast29(x,c)}catch(e){console.warn(e);failCheck29(x,'Light-mark check failed. Check every answer.')}}
+ if(x.soft30)failCheck29(x,'Soft photo: every answer is marked for checking. Taking a sharper photo is quicker and safer.');
  if(x.guess27||x.guard27){x.unsure=x.ans.map(()=>true);x.fmtWarn=true;x.qwarn=[x.qwarn,'PROVISIONAL marks: the sheet could not be aligned reliably. Check every answer against the paper.'].filter(Boolean).join(' ')}else if(x.rescued27&&x.fit<0.9)x.qwarn=[x.qwarn,'Dark scan was auto-corrected. Please check this sheet.'].filter(Boolean).join(' ');
  if(p.failed24)x.qwarn=[x.qwarn,'Extra PDF render failed. Review this page.'].filter(Boolean).join(' ')
  }if(!r0.err&&f.cameraWarning)for(const x of [r0,...(r0.more||[])])x.qwarn=[x.qwarn,f.cameraWarning].filter(Boolean).join(' ');if(!r0.err)for(const x of [r0,...(r0.more||[])])if(x.pos?.some(o=>o.length!==c.maxOpt))x.fmtWarn=true;
@@ -2248,7 +2369,7 @@ async function check(list,RES){
  }finally{activePages25=null;busy=false;$('stop').classList.add('hide');await ocrStop()}
  assignNames();assignRolls();GSIG=null;render();
  if(J){await flush();if(!FAILED.size&&!licStop&&!stopReq)await batchClear(J);render()}
- msg(`${done} sheet${done==1?'':'s'} checked`+(licStop&&took?' (free trial finished, the remaining sheets were not scanned).':stopReq?' (stopped).':'.')+(Object.keys(fc).length?' Sheet type: '+Object.entries(fc).map(([k,v])=>FMT[k]+' ×'+v).join(', ')+'.':'')+(named?` ${named} name${named==1?'':'s'} read from the sheets.`:'')+(OCRBAD&&!award27()?` The name reader stopped (${OCRBAD}); type the names in the list.`:'')+(fails.length?` ${fails.length} could not be read: `+fails.slice(0,5).join(' | ')+(fails.length>5?` … and ${fails.length-5} more`:''):''),fails.length?'warn':'ok');
+ msg(`${done} sheet${done==1?'':'s'} checked`+(stopReq?' (stopped).':'.')+(Object.keys(fc).length?' Sheet type: '+Object.entries(fc).map(([k,v])=>FMT[k]+' ×'+v).join(', ')+'.':'')+(named?` ${named} name${named==1?'':'s'} read from the sheets.`:'')+(OCRBAD&&!award27()?` The name reader stopped (${OCRBAD}); type the names in the list.`:'')+(fails.length?` ${fails.length} could not be read: `+fails.slice(0,5).join(' | ')+(fails.length>5?` … and ${fails.length-5} more`:''):''),fails.length?'warn':'ok');
  try{if(window.ux26api&&window.ux26api.cl27)window.ux26api.cl27.after(list)}catch(e){console.error(e)}
 }
 function normKeyText(t){const AI='٠١٢٣٤٥٦٧٨٩',EP='۰۱۲۳۴۵۶۷۸۹';t=t.replace(/[٠-٩۰-۹]/g,d=>{let i=AI.indexOf(d);if(i<0)i=EP.indexOf(d);return String(i)});
@@ -2302,6 +2423,7 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
   if(nqs>=8&&!(seen>nqs+4)){try{AU=analyze(cv,{...c0,mode:'auto',key:new Array(nqs).fill('A')})}catch(e){note('bubble read',e);AU=null}}
   // the "MCQs" number does not fit this sheet: try the usual paper sizes just above what was counted
   if((!AU||AU.err)&&seen>=8){for(const n of [20,25,30,40,48,50,60,64,75,80,90,100]){if(n<seen||n-seen>6)continue;let t=null;try{t=analyze(cv,{...c0,mode:'auto',key:new Array(n).fill('A')})}catch(e){note('bubble read',e);t=null}if(t&&!t.err&&t.ans&&t.ans.length===n){AU=t;nqs=n;$('nq').value=n;break}}}
+  if(AU&&!AU.err&&OFFICIAL30.includes(AU.fmt)){const why=grid30(cv,AU,true);if(why){fail('Key sheet: '+why);return}}
   if(AU&&!AU.err&&AU.ans&&AU.ans.length===nqs){const L=c0.nopt===5?'ABCDE':'ABCD',unk=AU.ans.filter(x=>x<0).length;
    $('mode').value='auto';$('key').value=AU.ans.map(x=>x>=0?L[x]:'?').join(' ').trim();preview();save();
    msg(`Answer key read from the filled bubbles of ${file.name}: ${nqs} questions`+(unk?`, but ${unk} had no single filled bubble (shown as ?); type them in.`:'. Check it before marking.')+(seen>nqs+4?` `:''),unk?'warn':'ok');return}
@@ -2314,8 +2436,8 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
 
   if(L2&&L2.tpl.q.length>=2){TPL=L2.tpl;saveTpl();$('mode').value='learned';$('key').value=L2.key.split('').join(' ').trim();preview();save();
    const unk=(L2.key.match(/\?/g)||[]).length;msg(`Learned this sheet design from ${file.name}: ${L2.tpl.q.length} questions${L2.tpl.ver?', paper version A–E':''}. Answer key read from the filled bubbles`+(unk?`, but ${unk} question(s) had no single filled bubble (shown as ?); type them in.`:'. Check it before marking.'),unk?'warn':'ok');return}}catch(e){note('PDF page',e)}}
- const c=cfg();let r;try{const p0=await firstPage(file);if(!p0)throw new Error('no page found in the file');
- if(['auto','hss80','ssc64','ssc60','ssc48','official'].includes(c.mode)){const hk=hsscKey25(p0.src);if(hk&&hk.wrong){fail(`This test has ${hk.n} MCQs but this is a ${hk.wrong}-MCQ sheet.`);return}if(hk){useHsscKey25(hk,file);return}}
+ const c=cfg();let r,p0;try{p0=await firstPage(file);if(!p0)throw new Error('no page found in the file');
+ if(['auto','hss80','ssc64','ssc60','ssc48','official'].includes(c.mode)){const hk=hsscKey25(p0.src);if(hk&&hk.wrong){fail(`This test has ${hk.n} MCQs but this is a ${hk.wrong}-MCQ sheet.`);return}if(hk){const why=grid30(p0.src,hk,true);if(why){fail('Key sheet: '+why);return}useHsscKey25(hk,file);return}}
  if(c.mode==='table')r=analyzeTable(p0.src,0,c.nopt);
  else if(SSCM[c.mode])r=analyzeOfficial(p0.src,0,SSCM[c.mode].t());
  else if(c.mode==='official')r=analyzeOfficial(p0.src,0);
@@ -2326,6 +2448,7 @@ async function readKey25(file){KEYTOTAL=0;$('manVer').value='';
  else r=analyze(p0.src,c);
  }catch(e){note('sheet read',e);fail('The sheet could not be read.');return}
  if(r.err){fail('Key sheet: '+r.err);return}
+ if(r.fit!=null&&OFFICIAL30.includes(r.fmt||(c.mode==='grid'||c.mode==='table'?'':'ssc'))){const why=grid30(p0.src,r,true);if(why){fail('Key sheet: '+why);return}}
  if([48,60,64,80].includes(c.nq)&&r.ans.length!==c.nq){fail(`This test has ${c.nq} MCQs but only ${r.ans.length} could be read from the key sheet.`);return}
  const A=r.ans.slice();if(!A.length){fail('No filled bubbles were found.');return}
  const bad=A.filter(a=>a<0).length;
@@ -2580,6 +2703,28 @@ async function confirmBackup25(name,data,action){
  if(!issued25(result))return false;
  return confirm('Check that '+name+' was saved to a safe location and is available to open. Press OK only after checking the file. Cancel to stop '+action+'.')
 }
+/* ---------- optional password protection for downloaded backups (AES-256-GCM, PBKDF2-SHA256) ---------- */
+const ENC_MAGIC='OMRENC1\n',ENC_CHUNK=4*1024*1024,ENC_ITER=310000;
+async function encKey(pw,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ENC_ITER},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+const encIv=(pre,n)=>{const iv=new Uint8Array(12);iv.set(pre);new DataView(iv.buffer).setUint32(8,n);return iv};
+async function sealBackup(blob,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),pre=crypto.getRandomValues(new Uint8Array(8)),key=await encKey(pw,salt),parts=[ENC_MAGIC,salt,pre];
+ for(let off=0,n=0;off<blob.size;off+=ENC_CHUNK,n++){const last=off+ENC_CHUNK>=blob.size?1:0,ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:encIv(pre,n),additionalData:new Uint8Array([last])},key,await blob.slice(off,off+ENC_CHUNK).arrayBuffer()),len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,ct.byteLength);parts.push(new Blob([len,ct]))}
+ return new Blob(parts,{type:'application/octet-stream'})}
+const isSealed=async f=>(await f.slice(0,8).text())===ENC_MAGIC;
+async function openBackup(file,pw){const salt=new Uint8Array(await file.slice(8,24).arrayBuffer()),pre=new Uint8Array(await file.slice(24,32).arrayBuffer()),key=await encKey(pw,salt),parts=[];let off=32,n=0,done=false;
+ while(off<file.size){const len=new DataView(await file.slice(off,off+4).arrayBuffer()).getUint32(0);off+=4;if(!len||off+len>file.size)throw Error('The backup file is cut short or damaged.');
+  const data=await file.slice(off,off+len).arrayBuffer();off+=len;const last=off>=file.size?1:0;
+  try{parts.push(new Blob([await crypto.subtle.decrypt({name:'AES-GCM',iv:encIv(pre,n),additionalData:new Uint8Array([last])},key,data)]))}catch(e){throw Error(n?'The backup file is cut short or damaged.':'Wrong backup password, or the file is damaged.')}
+  done=!!last;n++}
+ if(!done)throw Error('The backup file is empty or cut short.');return new Blob(parts,{type:'application/octet-stream'})}
+/* resolves: password text, '' (save without password), or null (cancel) */
+function askPw(mode){return new Promise(res=>{const make=mode==='new',o=document.createElement('div');o.id='pwAsk';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+ o.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147482000;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;padding:20px';
+ o.innerHTML='<div style="background:#fff;color:#111;border-radius:12px;padding:20px;max-width:420px;width:100%"><h2 style="margin:0 0 8px">'+(make?'Protect this backup':'Encrypted backup')+'</h2><p style="margin:0 0 10px;font-size:14px">'+(make?'Set a password of 8 or more characters. If the password is lost, this backup cannot be opened by anyone.':'Type the password of this backup file.')+'</p><input id="pwA" type="password" placeholder="Password" autocomplete="off" style="width:100%;margin-bottom:8px">'+(make?'<input id="pwB" type="password" placeholder="Repeat password" autocomplete="off" style="width:100%">':'')+'<div id="pwE" style="color:#b91c1c;min-height:1.4em;font-size:14px"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="pwOk" class="pri">'+(make?'Save encrypted':'Open')+'</button>'+(make?'<button type="button" id="pwNone">Save without password</button>':'')+'<button type="button" id="pwNo">Cancel</button></div></div>';
+ document.body.appendChild(o);const q=i=>o.querySelector(i),end=v=>{o.remove();res(v)};q('#pwA').focus();
+ q('#pwOk').onclick=()=>{const a=q('#pwA').value;if(make&&a.length<8)return q('#pwE').textContent='Use at least 8 characters.';if(make&&a!==q('#pwB').value)return q('#pwE').textContent='The two passwords are different.';if(!a)return q('#pwE').textContent='Type the password.';end(a)};
+ q('#pwNo').onclick=()=>end(null);if(make)q('#pwNone').onclick=()=>end('')})}
 const slug=()=>((sel!=='all'&&vis()[0]?.test)||cfg().title||'test').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
 const safe=v=>/^\s*[=+\-@\t\r]/.test(v)?"'"+v:v;
 $('dlCsv').onclick=()=>{if(!rows.length)return msg('Nothing to download yet.','warn');const c=cfg(),nm=names(),q=v=>`"${String(v).replace(/"/g,'""')}"`,nQ=Math.max(...vis().map(r=>r.ans.length));
@@ -2594,7 +2739,7 @@ $('dlPdf').onclick=async()=>{const batch21=awardSort27(vis());if(!batch21.length
    t.textBaseline='middle';t.textAlign=rtl?'right':'left';t.direction=rtl?'rtl':'ltr';do{t.font=`${fs}px "Noto Nastaliq Urdu","Noto Naskh Arabic","Jameel Noori Nastaleeq","Segoe UI",Tahoma,Arial,sans-serif`;fs-=2}while(t.measureText(v).width>cv.width&&fs>20);
    t.fillStyle='#000';t.fillText(v,rtl?cv.width:0,cv.height/2);doc.addImage(cv.toDataURL('image/png'),'PNG',x+2,y-5.5,W,7)}else doc.text(String(v),x+2,y);x+=cols[k][1]});y+=7});
  const p=batch21.map(r=>r.pct);y+=6;if(y>280){doc.addPage();y=20}doc.text(`Students: ${batch21.length}    Average: ${(p.reduce((a,b)=>a+b,0)/p.length).toFixed(1)}%    Highest: ${Math.max(...p).toFixed(1)}%    Passed: ${batch21.filter(r=>r.pct>=(r.passPct??c.pass)-1e-9).length}`,14,y);
- y+=16;if(y>284){doc.addPage();y=40}const yy=Math.min(y,288);if(sg){try{const ip=doc.getImageProperties(sg),hh=12,ww=Math.min(48,hh*ip.width/ip.height);doc.addImage(sg,'PNG',14,yy-hh-4,ww,hh)}catch(e){}}doc.text('Teacher: ____________________          Principal: ____________________',14,yy);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(51,51,51);doc.text('Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016038)',105,Math.min(yy+6,292),{align:'center'});doc.setTextColor(0,0,0);doc.setFontSize(11);
+ y+=16;if(y>284){doc.addPage();y=40}const yy=Math.min(y,288);if(sg){try{const ip=doc.getImageProperties(sg),hh=12,ww=Math.min(48,hh*ip.width/ip.height);doc.addImage(sg,'PNG',14,yy-hh-4,ww,hh)}catch(e){}}doc.text('Teacher: ____________________          Principal: ____________________',14,yy);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(51,51,51);doc.text('Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016893)',105,Math.min(yy+6,292),{align:'center'});doc.setTextColor(0,0,0);doc.setFontSize(11);
  saveFile(`award-list-${slug()}.pdf`,doc.output('blob'))};
 $('dlSheet').onclick=()=>{if(cfg().nq>100)return alert('The built-in answer sheet supports up to 100 questions. For more than 100 questions, please use a compatible answer sheet from another source.');if(!window.jspdf)return msg('PDF maker did not load; reload the page.','bad');const doc=new jspdf.jsPDF({unit:'mm',format:'a4'});paint(pdfPainter(doc),sheetCfg(cfg()));saveFile(`answer-sheet-${slug()}.pdf`,doc.output('blob'))};
 $('clear').onclick=()=>trash21(vis());
@@ -2742,7 +2887,7 @@ async function showAuth(){users=(await dbAll('users')).filter(u=>!archived25(u))
   <div class="fbDev"><h3>Developer &amp; Support</h3>
    <div class="fbRow"><span class="k">Developed by</span><b>Shahbaz Ali</b><span class="fbOrg">FFC Grammar School &amp; College, Mirpur Mathelo</span></div>
    <div class="fbRow"><span class="k">Mentored by</span><b>Muazzam Khan</b></div>
-   <div class="fbLinks"><a href="https://wa.me/923073016839" target="_blank" rel="noopener">${FB_ICO.chat}<span>WhatsApp: +92 307 3016839</span></a><a href="mailto:Shahbazffc9@gmail.com">${FB_ICO.mail}<span>Shahbazffc9@gmail.com</span></a></div>
+   <div class="fbLinks"><a href="https://wa.me/923073016893" target="_blank" rel="noopener">${FB_ICO.chat}<span>WhatsApp: +92 307 3016893</span></a><a href="mailto:Shahbazffc9@gmail.com">${FB_ICO.mail}<span>Shahbazffc9@gmail.com</span></a></div>
   </div>
  </div>
  <div class="fbForm">
@@ -2792,7 +2937,7 @@ $('dlgBox').onclick=async e=>{const a=e.target.dataset.act,id=e.target.dataset.i
  if(a==='pw'){const u=users.find(x=>x.id===id),p=prompt('New password for '+u.name+' (4+ characters):');if(p==null)return;if(p.length<4)return er('The password needs at least 4 characters.');u.salt=uid();u.hash=await hashPw(p,u.salt);await dbPut('users',u);bkDirty();er('Password changed for '+u.name+'.')}
  if(a==='rm'){const u=users.find(x=>x.id===id);if(!confirm('Remove the login for '+u.name+'? Their checked sheets are kept.'))return;if(!u||u.role!=='teacher'||USER.role!=='admin')return;await dbPut('users',archivedOwner25(u.id,u.name));bkDirty();teachersDlg()}
  if(a==='pwd'){const cur=$('pc').value,n=$('pn').value;if(await hashPw(cur,USER.salt)!==USER.hash)return er('The current password is wrong.');if(n.length<4)return er('The new password needs at least 4 characters.');if(n!==$('pn2').value)return er('The two new passwords are different.');USER.salt=uid();USER.hash=await hashPw(n,USER.salt);await dbPut('users',USER);devPwdSync(USER.hash,USER.salt);bkDirty();$('dlg').classList.add('hide');msg('Password changed.','ok')}
- if(a==='bkdl'){const f=await buildBackup(USER.role==='admin');if(!await confirmBackup25('OMR-backup-'+today()+'.omrbackup',f,'backup confirmation'))return er('Backup cancelled or unconfirmed. Check Downloads before relying on this copy.');await dbPut('meta',{k:'lastExport',v:Date.now()});markBackup26();bkStatus();er('Backup confirmed.')}
+ if(a==='bkdl'){let f=await buildBackup(USER.role==='admin'),nm='OMR-backup-'+today()+'.omrbackup';const pw=window.crypto&&crypto.subtle?await askPw('new'):'';if(pw===null)return er('Backup cancelled.');if(pw){f=await sealBackup(f,pw);nm='OMR-backup-'+today()+'-encrypted.omrbackup'}if(!await confirmBackup25(nm,f,'backup confirmation'))return er('Backup cancelled or unconfirmed. Check Downloads before relying on this copy.');await dbPut('meta',{k:'lastExport',v:Date.now()});markBackup26();bkStatus();er('Backup confirmed.')}
  if(a==='bkimp')$('impF').click();
  if(a==='bkdir'){try{bkH=await showDirectoryPicker({mode:'readwrite'});await dbPut('meta',{k:'bkdir',v:bkH});await autoBackup(true);bkStatus();backupDlg()}catch(x){if(x&&x.name!=='AbortError')er('Could not use that folder: '+(x.message||x))}}
  if(a==='bkres'){await autoBackup(true);bkStatus();backupDlg()}};
@@ -2823,6 +2968,7 @@ async function buildBackup(all){const enc=new TextEncoder(),sh=Sha256(),parts=[]
  (await dbAll('users')).filter(u=>all||u.id===USER.id).forEach(u=>add({t:'user',...u},'user'));
  (await dbAll('tests')).filter(x=>all||x.user===USER.id).forEach(x=>add({t:'test',...x},'test'));
  (await dbAll('meta')).filter(m=>{const k=String(m.k),i=k.indexOf('|'),pre=i>0?k.slice(0,i):'';return (all&&BK_SHARED.includes(k))||((pre==='setup'||pre==='tpl'||pre==='xl21')&&(all||k.slice(i+1)===USER.id))}).forEach(m=>add({t:'meta',...m},'meta'));
+ const uv=window.UNIV30&&UNIV30.dump&&UNIV30.dump();if(uv)add({t:'meta',k:'univ30',v:uv},'meta'); // verified Universal layouts (kept outside the database)
  const ids=await idbReq(tx('results').getAllKeys()); // one record at a time: only one sheet is in memory
  for(const id of ids){const v=await dbGet('results',id);if(!v||!(all||v.user===USER.id))continue;
   if(!v.clean){const b=await loadImgBlob(v.uid);if(b){v.clean=await blobToDataURL(b);delete v.hasImg}} // the picture travels inside the record, so older versions can restore it too
@@ -2870,6 +3016,7 @@ async function importBackup(file){const v=await verifyBackup(file);if(!await con
   if(o.t==='user'){if(archived25(o)){await preserveOwner25(o.id,o.name);continue}let m=have.find(u=>u.id===o.id);if(!m&&admin){const {t,...u}=o;u.role='teacher';delete u.rsalt;delete u.rhash;if(have.some(h=>h.id===u.id))u.id=uid();await dbPut('users',u);have.push(u);m=u;nU++}if(m){map[o.id]=m.id;if(!archived25(m)&&o.sig&&!m.sig){m.sig=o.sig;await dbPut('users',m);delete sigCache[m.id];if(USER&&m.id===USER.id)USER.sig=m.sig}}}
   else if(o.t==='test'){const to=map[o.user];if(!to||(!admin&&to!==USER.id)){skip++;continue}const {t,...x}=o;x.user=to;x.k=to+'|'+x.title;const ex=await dbGet('tests',x.k);if(ex){skip++;continue}await dbPut('tests',x);nT++}
   else if(o.t==='meta'){const {t,...m}=o,mm=/^(setup|tpl|xl21)\|(.+)$/.exec(String(m.k));
+   if(m.k==='univ30'){const got=window.UNIV30&&UNIV30.restore?UNIV30.restore(m.v):0;nM+=got;if(!got)skip++;continue}
    if(mm){const to=map[mm[2]];if(!to||(!admin&&to!==USER.id)){skip++;continue}m.k=mm[1]+'|'+to}else if(!admin||!BK_SHARED.includes(m.k)){skip++;continue}
    if(await dbGet('meta',m.k)){skip++;continue} // what this computer already has is kept
    await dbPut('meta',m);nM++}
@@ -2895,7 +3042,7 @@ async function importBackup(file){const v=await verifyBackup(file);if(!await con
  const skipped25={sheets:v.cnt.result-nR-updated,tests:v.cnt.test-nT,settings:v.cnt.meta-nM};
  if(Object.values(skipped25).reduce((a,b)=>a+b,0)!==skip)throw new Error('Backup counts differ. Review the restored records before using this batch.');
  return {nU,nT,nR,nM,skip,updated,archives25,skipped25,counts25:v.cnt}}
-$('impF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||busy)return;busy=true;msg('Restoring backup…');try{const r=await importBackup(f);if(r.nM){try{await xlRestore()}catch(e){}try{await brandLoad()}catch(e){}}await loadData();profList('');render();bkDirty();
+$('impF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||busy)return;busy=true;msg('Restoring backup…');try{let src=f;if(await isSealed(f)){const pw=await askPw('open');if(!pw)throw Error('Restore cancelled.');src=await openBackup(f,pw)}const r=await importBackup(src);if(r.nM){try{await xlRestore()}catch(e){}try{await brandLoad()}catch(e){}}await loadData();profList('');render();bkDirty();
   msg(`Backup restored: ${r.nR} sheet${r.nR==1?'':'s'} added`+(r.updated?`, ${r.updated} updated for review`:'')+(r.nT?`, ${r.nT} saved test${r.nT==1?'':'s'}`:'')+(r.nM?`, ${r.nM} saved setting${r.nM==1?'':'s'}`:'')+(r.nU?`, ${r.nU} teacher login${r.nU==1?'':'s'}`:'')+(r.archives25?' · Archived owners added '+r.archives25:'')+' · Backup totals '+r.counts25.result+' sheets, '+r.counts25.test+' tests, '+r.counts25.meta+' settings.'+(r.skip?' Skipped or retained locally — '+r.skipped25.sheets+' sheets, '+r.skipped25.tests+' tests, '+r.skipped25.settings+' settings.':' No records skipped.'),r.skip?'warn':'ok')}catch(x){await loadData();render();msg('Could not restore: '+(x.message||x),'bad')}finally{busy=false}};
 let bkH=null,bkTimer=null,bkLast='',bkErr='';
 async function bkInit(){try{const m=await dbGet('meta','bkdir');bkH=m&&m.v||null}catch(e){bkH=null}}
@@ -3047,12 +3194,12 @@ $('bSlips').onclick=()=>{const V=vis();if(!V.length)return msg('No checked sheet
  const qgrid=r=>{const key=r.key||c.key,wt=r.white||[],n=r.ans.length,cells=r.ans.map((a,i)=>{const whit=wt[i]>=0&&r.gf==='wrong',let_=a>=0?L[a]:'';let txt,mk,cl;
    if(r.zero?.[i]&&a===-1&&key[i]!=='DROP')return '<span>Q'+(i+1)+' ZERO</span>';if(['BONUS','DROP'].includes(key[i]))return '<span>Q'+(i+1)+' '+key[i]+'</span>';if(r.hold?.[i])return '<span>Needs review</span>';if(a===-2){txt='2×';mk='✗';cl='x'}else if(whit){txt=let_||'W';mk='✗';cl='x'}else if(a===-1){txt='';mk='–';cl='b'}else{txt=let_;const ok=correct21(r,i);mk=ok?'✓':'✗';cl=ok?'v':'x'}
    return `<span>Q${i+1}: ${txt} <i class="${cl}">${mk}</i></span>`});
-  const cols=n>60?10:8,rows=Math.ceil(n/cols),out=[];for(let rw=0;rw<rows;rw++)for(let cc=0;cc<cols;cc++){const ix=cc*rows+rw;out.push(ix<n?cells[ix]:'<span></span>')}
-  return `<div class="q${n>60?' dense':''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${out.join('')}</div>`};
+  const cols=10,rows=Math.ceil(n/cols),out=[];for(let rw=0;rw<rows;rw++)for(let cc=0;cc<cols;cc++){const ix=cc*rows+rw;out.push(ix<n?cells[ix]:'<span></span>')}
+  return `<div class="q${n>60?' dense':''}">${out.join('')}</div>`};
  const mpq=+(c.marksPerQuestion??c.mpq)||1,fm=v=>String(+(+v).toFixed(2));
- const slip=r=>`<div class="s"><h1 dir="auto">${esc(BRAND.name||'Result Slip')}</h1><div class="cl">${esc(r.test||'')}${r.cls?' · '+esc(r.cls):''}</div><div class="who"><span dir="auto">Name: <b>${esc(r.name||nm[zs(r.roll)]||'')}</b></span><span>Roll No: <b>${esc(r.roll)}</b></span></div><table><tr><th>Marks${$('urdu21').checked?' / نمبر':''}</th><th>%</th><th>Rank</th><th>Result${$('urdu21').checked?' / نتیجہ':''}</th><th>Right</th><th>Wrong</th><th>Blank</th></tr><tr><td><b>${fm(r.right*mpq)} / ${fm((r.right+r.wrong+r.blank)*mpq)}</b></td><td>${percent23(r)}</td><td>#${ranks.get(r)}</td><td><b>${isPass(r,c)?($('urdu21').checked?'PASS / کامیاب':'PASS'):($('urdu21').checked?'FAIL / ناکام':'FAIL')}</b></td><td>${r.right}</td><td>${r.wrong}</td><td>${r.blank}</td></tr></table>${qgrid(r)}<div class="ft"><div class="br">Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016038)</div><div class="sg">Teacher’s signature</div></div></div>`;
+ const slip=r=>`<div class="s"><h1 dir="auto">${esc(BRAND.name||'Result Slip')}</h1><div class="cl">${esc(r.test||'')}${r.cls?' · '+esc(r.cls):''}</div><div class="who"><span dir="auto">Name: <b>${esc(r.name||nm[zs(r.roll)]||'')}</b></span><span>Roll No: <b>${esc(r.roll)}</b></span></div><table><tr><th>Marks${$('urdu21').checked?' / نمبر':''}</th><th>%</th><th>Rank</th><th>Result${$('urdu21').checked?' / نتیجہ':''}</th><th>Right</th><th>Wrong</th><th>Blank</th></tr><tr><td><b>${fm(r.right*mpq)} / ${fm((r.right+r.wrong+r.blank)*mpq)}</b></td><td>${percent23(r)}</td><td>#${ranks.get(r)}</td><td><b>${isPass(r,c)?($('urdu21').checked?'PASS / کامیاب':'PASS'):($('urdu21').checked?'FAIL / ناکام':'FAIL')}</b></td><td>${r.right}</td><td>${r.wrong}</td><td>${r.blank}</td></tr></table>${qgrid(r)}<div class="ft"><div class="br">Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016893)</div><div class="sg">Teacher’s signature</div></div></div>`;
  const perSlip=W[0].ans.length>100?2:3;let body='';for(let i=0;i<W.length;i+=perSlip)body+=`<section>${W.slice(i,i+perSlip).map(slip).join('')}</section>`;
- printDoc('Result slips','section{break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.s{height:88mm;padding:2.5mm 3mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid;border-bottom:1px dashed #444}.s:last-child{border-bottom:0}.s h1{font-size:15px;font-weight:bold;text-align:center;margin:0}.cl{text-align:center;font-size:11px}.who{display:flex;justify-content:space-between;margin:1.5mm 0}.s table{flex:none}.s th,.s td{text-align:center;height:4.5mm}.q{display:grid;width:100%;grid-auto-rows:4.2mm;margin-top:2mm;font-size:9.5px}.q.dense{grid-auto-rows:3.8mm;font-size:8.5px}.q span{border-bottom:1px solid #ddd;white-space:nowrap;padding-left:1mm}.q span:empty{border-bottom:0}.q i{font-style:normal;font-weight:400;font-size:11px}.q i.x{font-weight:700}.v{color:#0a7d33}.x{color:#c00018}.b{color:#555}.sg{margin-top:auto;align-self:flex-end;width:50mm;text-align:center;border-top:1px solid #000;padding-top:.5mm}.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:3mm}.ft .sg{margin-top:0;align-self:auto;flex:none}.br{font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap}'+(perSlip===2?'.s{height:131mm}':''),body)};
+ printDoc('Result slips','section{break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.s{height:88mm;padding:2.5mm 3mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid;border-bottom:1px dashed #444}.s:last-child{border-bottom:0}.s h1{font-size:15px;font-weight:bold;text-align:center;margin:0}.cl{text-align:center;font-size:11px}.who{display:flex;justify-content:space-between;margin:1.5mm 0}.s table{flex:none}.s th,.s td{text-align:center;height:4.5mm}.q{display:grid;grid-template-columns:repeat(10,1fr);grid-auto-rows:4.2mm;margin-top:2mm;font-size:9.5px}.q.dense{grid-auto-rows:3.8mm;font-size:8.5px}.q span{border-bottom:1px solid #ddd;white-space:nowrap;padding-left:1mm}.q span:empty{border-bottom:0}.q i{font-style:normal;font-weight:400;font-size:11px}.q i.x{font-weight:700}.v{color:#0a7d33}.x{color:#c00018}.b{color:#555}.sg{margin-top:auto;align-self:flex-end;width:50mm;text-align:center;border-top:1px solid #000;padding-top:.5mm}.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:3mm}.ft .sg{margin-top:0;align-self:auto;flex:none}.br{font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap}'+(perSlip===2?'.s{height:131mm}':''),body)};
 
 /* ---------- review and correct ---------- */
 let DUPS=null;
@@ -3504,7 +3651,7 @@ $('logoFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 
 const {licBind,licGate,licInit,licShow,licState,licTake,licPatch,licGetDoc,licStr,licFs,licBad,licLockCode,licKey,licRefund,licSealed}=(()=>{
 /* ---------- offline school license (10 free scans, then a key with an expiry date) ---------- */
-const LIC_TRIAL=30,A32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',LIC_PUB='dd42048ae3c0f97b9cdf7aa7c356b267711c4d116938951ae78306cbc88c77ea'; // PUBLIC key only: it can check keys but never make them
+const LIC_TRIAL=30,A32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',LIC_PUB='0fce3f5e23ee8a548c574128b6b38a3c018c31dc4281d13c73a72e724639ce09'; // PUBLIC key only: it can check keys but never make them
 let LIC={used:0,key:'',started:false,last:0};
 let TAMPER='',ARMED=false,REFUND_TOKEN=false; // REFUND_TOKEN: set only when a trial scan is really taken; one failed scan can give back at most that one scan
  // set by the integrity guard at the end of this block
@@ -3576,14 +3723,13 @@ function licText(){const s=licState();if(TAMPER)return 'Unauthorized distributio
  if(s.mode==='trial')return `Free trial: ${s.left} of ${LIC_TRIAL} scans left.`;
  return 'The free trial is finished. Enter a license key to keep scanning.'}
 function licShow(){const e=$('licInfo');if(e)e.textContent=licText()+(LIC_ERR?' '+LIC_ERR:'')}
-let licTake=function licTake(){const s=licState();if(s.mode==='full'){LIC.last=Math.max(LIC.last||0,Date.now());licSave();return true}
+let licTake=function licTake(){const s=licState();if(s.mode==='full'){if(licStaleCheck()){licBeatStart();return false}LIC.last=Math.max(LIC.last||0,Date.now());licSave();return true}
  if(s.mode==='trial'){LIC.used=(LIC.used||0)+1;REFUND_TOKEN=true;LIC.last=Math.max(LIC.last||0,Date.now());licSave();licShow();return true}return false};
 function licGate(why){return new Promise(res=>{
  const box=$('licBox'),first=why==='first'&&!LIC.started,s=licState();
  const title=first?'Welcome to FedBuddy':s.online?'License problem':s.mode==='expired'?'License expired':s.mode==='locked'?'Free trial finished':'License';
  const pill=first?'New Installation \u2022 Activation Required':s.online?'License Problem \u2022 Action Required':s.mode==='expired'?'License Expired \u2022 Renewal Required':s.mode==='locked'?'Free Trial Finished \u2022 Activation Required':'License \u2022 Enter or Change Key';
  box.classList.add('fbLic2');
- const over=s.mode==='locked'&&!s.online&&!s.bad; /* free trial used up */
  box.innerHTML=`<div class="fbShell">
  <div class="fbBrand">
   <div class="fbHead"><div class="fbLogo">${FB_LOGO}</div><div class="fbHeadTx"><h1 class="fbTitle"><span class="fbGold">FedBuddy</span></h1><span class="fbPill">FBISE Edition \u2022 50% MCQs</span></div></div>
@@ -3598,15 +3744,15 @@ function licGate(why){return new Promise(res=>{
   <div class="fbDev"><h3>Developer &amp; Support</h3>
    <div class="fbRow"><span class="k">Developed by</span><b>Shahbaz Ali</b><span class="fbOrg">FFC Grammar School &amp; College, Mirpur Mathelo</span></div>
    <div class="fbRow"><span class="k">Mentored by</span><b>Muazzam Khan</b></div>
-   <div class="fbLinks"><a href="https://wa.me/923073016839" target="_blank" rel="noopener">${FB_ICO.chat}<span>WhatsApp: +92 307 3016839</span></a><a href="mailto:Shahbazffc9@gmail.com">${FB_ICO.mail}<span>Shahbazffc9@gmail.com</span></a></div>
+   <div class="fbLinks"><a href="https://wa.me/923073016893" target="_blank" rel="noopener">${FB_ICO.chat}<span>WhatsApp: +92 307 3016893</span></a><a href="mailto:Shahbazffc9@gmail.com">${FB_ICO.mail}<span>Shahbazffc9@gmail.com</span></a></div>
   </div>
  </div>
  <div class="fbForm">
-  <h2 class="fbFormTitle">${title}</h2><p class="hint fbFormSub">${esc(over?'Your free trial has finished. Please contact the Admin (WhatsApp: +92 307 3016839) to get a license key, or close this window to view and print your already scanned sheets.':licText())}</p>
+  <h2 class="fbFormTitle">${title}</h2><p class="hint fbFormSub">${esc(licText())}</p>
   <label for="licKey">License key</label><input id="licKey" placeholder="S2-20271231-\u2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <div id="licErr" class="bad" style="min-height:1.3em;margin:6px 0"></div>
-  <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:`<button id="licClose">${over?'View / Print Scanned Sheets':'Close'}</button>`}</div>
-  <p class="hint">The key is checked online, then works offline on this PC. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
+  <div class="btns"><button class="pri" id="licGo">Activate</button>${first?`<button id="licTrial">Start free trial (${LIC_TRIAL} scans)</button>`:'<button id="licClose">Close</button>'}</div>
+  <p class="hint">The key is checked online, then works offline on this PC for up to 7 days at a time. It unlocks unlimited scans until its expiry date. Marking, results and downloads of sheets already checked stay available.</p>
  </div>
 </div>`;
  const done=()=>{$('licGate').classList.add('hide');licShow();res()};
@@ -3619,15 +3765,15 @@ function licGate(why){return new Promise(res=>{
   go.disabled=false;$('licErr').textContent='';if(ro.net){LIC.key=pk;$('licErr').textContent=ro.msg;return} // no internet: nothing is saved. A key Firestore rejects is saved, so the lock overlay stays
   LIC.key=v.toUpperCase().replace(/\s+/g,'');LIC.started=true;LIC.last=Math.max(LIC.last||0,Date.now());licSave();brandSave();brandApply();brandSave();done()};
  const t=$('licTrial');if(t)t.onclick=()=>{LIC.started=true;LIC.last=Date.now();licSave();done()};
- const c=$('licClose');if(c)c.onclick=()=>{done();if(over){const t=document.querySelector('#tabs [data-t="results"]');if(t)t.click()}};
+ const c=$('licClose');if(c)c.onclick=done;
  $('licKey').onkeydown=e=>{if(e.key==='Enter')$('licGo').click()};
 })}
-/* ---------- online license check: Firebase Firestore (licenses/{key}), device binding, 60 s heartbeat, 48 h offline grace ---------- */
+/* ---------- online license check: Firebase Firestore (licenses/{key}), device binding, 60 s heartbeat, 7-day offline limit ---------- */
 const LIC_FS='https://firestore.googleapis.com/v1/projects/omr-checker-e7962/databases/(default)/documents/licenses/',LIC_API='AIzaSyCLykYpp1Rg55nhrj54hPrJ8_RISrXEvVY',LIC_DEV='omr-device-id',LIC_OLS='omr-lic-online',LIC_BEAT=6e4;
-const LIC_MSG={invalid:'Invalid License Key. Contact Admin.',blocked:'Access Suspended. Please clear your pending fee or contact admin.',other:'License already active on another PC. Ask Admin to Reset Device.',reset:'This license was reset by Admin. Tap "Check again" to activate it on this PC.',offline:'Internet connection required. This license has not been activated on this PC yet. Connect to the internet and tap "Check again".'};
+const LIC_MSG={invalid:'Invalid License Key. Contact Admin.',blocked:'Access Suspended. Please clear your pending fee or contact admin.',other:'License already active on another PC. Ask Admin to Reset Device.',reset:'This license was reset by Admin. Tap "Check again" to activate it on this PC.',offline:'Internet connection required. This license has not been activated on this PC yet. Connect to the internet and tap "Check again".',stale:'7 days have passed without an online license check. Connect to the internet for a minute, then tap "Check again". Your saved results are safe.',clock:'The computer date or time was moved back. Set it correctly, connect to the internet, then tap "Check again".'};
 Object.freeze(LIC_MSG);
 let LICQ=Promise.resolve();
-/* The local records (trial counter and 48 h offline-grace stamp) are HMAC-signed with an internal salt + this PC's id. Editing them by hand
+/* The local records (trial counter and 7-day offline stamp) are HMAC-signed with an internal salt + this PC's id. Editing them by hand
    breaks the signature: the record is thrown away and a fresh online check is required instead of granting offline use. */
 const SEAL_SALT=['FedBuddy','\u00b7lic','\u00b7seal','\u00b7a91c47e2d05b'].join('|')+'|v2',SEAL_LIC=['used','key','started','last'],SEAL_REC=['k','t','s','L','M'];
 let SEAL_KEY=null;
@@ -3639,10 +3785,19 @@ async function unseal(o,kind,fields){ // 'none' | 'legacy' (written by an older 
  try{return o.sig===await seal(kind,o,fields)?'ok':'bad'}catch(e){return 'bad'}}
 let RC={},rcQ=Promise.resolve();
 const licRec=()=>RC; // {k:key, t:last good online check, s:latest time seen, L:lock code, M:lock message}: only ever holds a record whose signature checked out
-const licRecSet=o=>{RC={k:o.k,t:o.t,s:o.s,L:o.L,M:o.M};const snap={...RC};rcQ=rcQ.then(async()=>{try{localStorage.setItem(LIC_OLS,JSON.stringify({...snap,sig:await seal('rec',snap,SEAL_REC)}))}catch(e){}})};
+const LIC_GRACE=7*864e5,LIC_SKEW=36e5; // an activated PC must be confirmed online at least once every 7 days
+let RCp=0; // page timer at the moment RC was set: time keeps counting even if the PC clock is moved back
+const licNow=()=>Math.max(Date.now(),(RC.s||0)+(RCp?performance.now()-RCp:0));
+function licStale(){ // '' = still allowed, otherwise the reason scanning must wait for an online check
+ if(!RC.t||RC.k!==LIC.key)return LIC_MSG.offline;const now=licNow();
+ return now-RC.t>LIC_GRACE?LIC_MSG.stale:now-Date.now()>LIC_SKEW?LIC_MSG.clock:''}
+function licStaleCheck(){ // locks the app when the limit is passed; true = locked
+ if(LICO.lock)return true;const k=LIC.key?licCheck(LIC.key):null;if(!k||!k.ok||k.expired)return false;
+ const m=licStale();if(!m)return false;licLock('offline',m);return true}
+const licRecSet=o=>{RC={k:o.k,t:o.t,s:o.s,L:o.L,M:o.M};RCp=performance.now();const snap={...RC};rcQ=rcQ.then(async()=>{try{localStorage.setItem(LIC_OLS,JSON.stringify({...snap,sig:await seal('rec',snap,SEAL_REC)}))}catch(e){}})};
 async function licRecLoad(){let raw=null;try{raw=JSON.parse(localStorage.getItem(LIC_OLS))}catch(e){}
  const st=await unseal(raw,'rec',SEAL_REC);
- if(st==='ok')RC={k:raw.k,t:raw.t,s:raw.s,L:raw.L,M:raw.M};
+ if(st==='ok'){RC={k:raw.k,t:raw.t,s:raw.s,L:raw.L,M:raw.M};RCp=performance.now()}
  else{RC={};if(st!=='none'){try{localStorage.removeItem(LIC_OLS)}catch(e){}}}} // unsigned or edited: no offline grace until the server has been asked again
 const licStr=f=>f&&f.stringValue!=null?String(f.stringValue):''; // Firestore null / missing field -> ''
 function licDevId(){ // permanent id of this PC, kept in localStorage
@@ -3682,13 +3837,12 @@ function licOverlay(on){let o=document.getElementById('licLock');
 function licLock(code,msg){LICO.lock=code;LICO.msg=msg;try{camClose()}catch(e){}licOverlay(true);try{licShow()}catch(e){}}
 function licUnlock(){if(!LICO.lock)return;LICO.lock='';LICO.msg='';licOverlay(false);try{licShow()}catch(e){}}
 function licDeny(R,code,msg){licRecSet({k:LIC.key,t:R.t||0,s:Math.max(R.s||0,Date.now()),L:code,M:msg});licLock(code,msg);licBeatStart();return{ok:false,locked:code}}
-function licOffline(why,R,kind,code){ // no answer from Firestore: an activated key stays open (expiry is enforced by licState)
- const now=Date.now();
+function licOffline(why,R,kind,code){ // no answer from Firestore: an activated key stays open for up to 7 days after the last good check
  if(why==='activate')return{ok:false,net:true,msg:kind==='net'?'Internet is needed to activate a license key. Connect and try again.':'The license server refused the request ('+code+'). Contact Admin.'};
  if(R.L){licLock(R.L,R.M);licBeatStart();return{ok:false,locked:R.L}} // the last online answer was a lock, it stays until the server says otherwise
- if(R.t){licRecSet({...R,s:Math.max(R.s||0,now)});licBeatStart();return{ok:true,offline:true}}
+ if(R.t){licRecSet({...R,s:licNow()});licBeatStart();const m=licStale();if(m){licLock('offline',m);return{ok:false,locked:'offline'}}if(LICO.lock==='offline')licUnlock();return{ok:true,offline:true}}
  licLock('offline',LIC_MSG.offline);licBeatStart();return{ok:false,locked:'offline'}}
-function licBeatStart(){if(LICO.timer)return;LICO.timer=setInterval(()=>{if(navigator.onLine!==false)licOnline('beat').catch(()=>{})},LIC_BEAT);window.addEventListener('online',()=>licOnline('beat').catch(()=>{}))}
+function licBeatStart(){if(LICO.timer)return;LICO.timer=setInterval(()=>{if(RC.t)licStaleCheck();if(navigator.onLine!==false)licOnline('beat').catch(()=>{})},LIC_BEAT);window.addEventListener('online',()=>licOnline('beat').catch(()=>{}))}
 function licOnline(why){const p=LICQ.then(()=>licRun(why),()=>licRun(why));LICQ=p.catch(()=>{});return p} // why: 'start' | 'beat' | 'activate'; one check at a time
 async function licRun(why){
  const key=LIC.key,k=key?licCheck(key):null;
@@ -3711,25 +3865,25 @@ async function licRun(why){
    if(w.s==='net')return licOffline(why,R,'net');
    if(w.s==='404')return licDeny(R,'invalid',LIC_MSG.invalid);
    if(w.s!=='ok')return licOffline(why,R,'err',w.code)}
-  licRecSet({k:key,t:Date.now(),s:Math.max(R.s||0,Date.now()),L:'',M:''});licUnlock();licBeatStart();return{ok:true}}
+  licRecSet({k:key,t:Date.now(),s:Date.now(),L:'',M:''});licUnlock();licBeatStart();return{ok:true}}
  return licOffline(why,R,'err')}
 async function licOnlineStart(){ // called once at startup
  const key=LIC.key;if(!key)return;
  const R=licRec(),k=licCheck(key);
  if(R.k===key&&R.L&&k.ok&&!k.expired)licLock(R.L,R.M); // locked by the last online check: stays locked even while offline
- if(R.k===key&&R.t&&!R.L){licBeatStart();licOnline('start').catch(()=>{});return} // activated before: open at once, re-check in the background
+ if(R.k===key&&R.t&&!R.L){licStaleCheck();licBeatStart();licOnline('start').catch(()=>{});return} // activated before: open at once, re-check in the background
  await licOnline('start').catch(()=>{})}
 async function licInit(){
  let a=null,b=null;LIC_ERR='';
  try{const r=await dbGet('meta','lic');a=r&&r.v||null}catch(e){LIC_ERR='The license record could not be read from this computer ('+((e&&e.message)||e)+').'}
  try{const t=localStorage.getItem(LIC_LS);b=t?JSON.parse(t):null}catch(e){LIC_ERR+=' The license copy in the browser could not be read ('+((e&&e.message)||e)+').'}
- const sa=await unseal(a,'lic',SEAL_LIC),sb=await unseal(b,'lic',SEAL_LIC),bad3=x=>x==='bad'||x==='legacy',trusted=[bad3(sa)?null:a,bad3(sb)?null:b]; // an unsigned record counts as edited, like the 48 h grace record
+ const sa=await unseal(a,'lic',SEAL_LIC),sb=await unseal(b,'lic',SEAL_LIC),bad3=x=>x==='bad'||x==='legacy',trusted=[bad3(sa)?null:a,bad3(sb)?null:b]; // an unsigned record counts as edited, like the offline record
  LIC=licMerge(a,b); // strictest of the two stores: clearing one of them cannot reset the trial
  {const tr=licMerge(...trusted);LIC.last=tr.last;LIC.used=(bad3(sa)||bad3(sb))&&!trusted.some(Boolean)?LIC_TRIAL:tr.used} // an edited counter is never believed; with no trustworthy copy left the free trial counts as used
  await licRecLoad();
  if(!LIC_ERR)await licSave(); // rewrite whichever copy was missing (now signed)
  try{const ok=/^[0-9a-f]{64}$/.test(LIC_PUB2)&&Sha256().update(licHex(LIC_PUB2)).hex()===LIC_PUB2_SHA;if(!ok)LIC_BAD='This copy of OMR Checker was changed (license check failed). Use the original file.'}catch(e){LIC_BAD='The license check could not run ('+((e&&e.message)||e)+').'}
- try{if(LIC.key)await licVerify(LIC.key)}catch(e){LIC_ERR+=' The license key could not be checked ('+((e&&e.message)||e)+').'}
+ try{if(LIC.key){const v=await licVerify(LIC.key);if(!v.ok)LIC_ERR+=' Your saved license key is not valid for this version. Please ask for a new key: WhatsApp +92 307 3016893.'}}catch(e){LIC_ERR+=' The license key could not be checked ('+((e&&e.message)||e)+').'}
  try{const t8=await dbGet('meta','tpl80');if(t8&&t8.v)TPL80=t8.v}catch(e){}
  await brandLoad();licShow();if(LIC_ERR||LIC_BAD)msg(LIC_BAD||LIC_ERR,'warn');
  await licOnlineStart();
@@ -3753,7 +3907,7 @@ function integrityProbe(){
 function tamperOverlay(){
  let o=document.getElementById('fbTamper26');
  if(!o){o=document.createElement('div');o.id='fbTamper26';o.setAttribute('role','alertdialog');o.setAttribute('aria-modal','true');
-  o.innerHTML='<div style="max-width:460px;width:100%"><div style="font-size:60px;line-height:1">\u26d4</div><p style="font-size:24px;font-weight:700;line-height:1.35;margin:18px 0 12px">Unauthorized distribution / modified file</p><p style="font-size:16px;line-height:1.5;margin:0 0 14px;opacity:.85">This copy of the app has been changed and cannot be used for scanning. Please get the original, unmodified file from the developer.</p><p style="font-size:14px;margin:0;opacity:.7">Shahbaz Ali \u00b7 WhatsApp +92 307 3016839</p></div>';
+  o.innerHTML='<div style="max-width:460px;width:100%"><div style="font-size:60px;line-height:1">\u26d4</div><p style="font-size:24px;font-weight:700;line-height:1.35;margin:18px 0 12px">Unauthorized distribution / modified file</p><p style="font-size:16px;line-height:1.5;margin:0 0 14px;opacity:.85">This copy of the app has been changed and cannot be used for scanning. Please get the original, unmodified file from the developer.</p><p style="font-size:14px;margin:0;opacity:.7">Shahbaz Ali \u00b7 WhatsApp +92 307 3016893</p></div>';
   (document.body||document.documentElement).appendChild(o)}
  o.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483600;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto;visibility:visible;opacity:1;pointer-events:auto;transform:none;clip-path:none;filter:none';
 }
@@ -4073,7 +4227,7 @@ function status21(){
  $('progress21').textContent=(sel==='all'||!V.length?'Select one exam':V.every(r=>r.locked)?'Final':'DRAFT')+' · '+V.length+' sheets · '+V.filter(r=>r.verified).length+' verified · '+V.filter(flagged).length+' need review'+(roster.length?' · roster '+matched+'/'+roster.length:'');
  showPages25();$('reopen21').hidden=USER?.role!=='admin'
 }
-$('paper21').onclick=()=>{if(!gate21())return notice21();const V=awardSort27(vis()),rank=rankMap(V);printDoc('Award list','td,th{font-size:11px;padding:4px}.bf{margin-top:4mm;text-align:center;font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap;break-inside:avoid;page-break-inside:avoid}', '<h1>'+esc(BRAND.name||'Award list')+'</h1><h2>'+esc(label21(V[0]))+'</h2><table><thead><tr><th>Rank</th><th>Roll</th><th>Name</th><th>Version</th><th>Marks</th><th>%</th><th>Result</th></tr></thead><tbody>'+V.map(r=>'<tr>'+[rank.get(r),r.roll,r.name,r.version||'A',r.marks+' / '+r.total,percent23(r),isPass(r,cfg())?'Pass':'Fail'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><div class="bf">Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016038)</div>')};
+$('paper21').onclick=()=>{if(!gate21())return notice21();const V=awardSort27(vis()),rank=rankMap(V);printDoc('Award list','td,th{font-size:11px;padding:4px}.bf{margin-top:4mm;text-align:center;font-size:9.5px;line-height:1.2;color:#333;white-space:nowrap;break-inside:avoid;page-break-inside:avoid}', '<h1>'+esc(BRAND.name||'Award list')+'</h1><h2>'+esc(label21(V[0]))+'</h2><table><thead><tr><th>Rank</th><th>Roll</th><th>Name</th><th>Version</th><th>Marks</th><th>%</th><th>Result</th></tr></thead><tbody>'+V.map(r=>'<tr>'+[rank.get(r),r.roll,r.name,r.version||'A',r.marks+' / '+r.total,percent23(r),isPass(r,cfg())?'Pass':'Fail'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table><div class="bf">Checked via FedBuddy OMR Software • Developed by Shahbaz Ali (+92 307 3016893)</div>')};
 function selected21(){const V=vis();if(sel==='all'||!V.length||busy){alert('Please choose one exam from the list first.');return null}return V}
 $('history21').onclick=()=>selected21()&&dlg('<h2>Local history</h2><p>Editable browser storage. Keep separate backups.</p><pre>'+esc(JSON.stringify(rows.filter(r=>scope21(r)===sel).map(r=>[r.file,r.roll,r.history]),null,2))+'</pre>');
 $('review21').onclick=()=>{
@@ -4255,7 +4409,7 @@ function relContrast29(r,c){
   if((r.hold&&r.hold[i]==='white')||(r.white&&r.white[i]>=0&&(c.fluid||'allow')!=='allow'))return; /* whitener rule stays in force */
   const o=row.map((x,k)=>[Math.round(Math.min(1,Math.max(0,(x-B[k])/(1-B[k])))*100),k]).sort((a,b)=>b[0]-a[0]),[t,top]=o[0],s=o[1][0];
   const set=(a,flag)=>{r.ans[i]=a;if(r.hold)r.hold[i]=null;if(r.gdet)r.gdet[i]=a<0?-1:a;if(r.gflag)r.gflag[i]=flag;if(r.faint)r.faint[i]=-1};
-  const disputed=!!r.diagnostics?.disputed?.includes(i+1),lowSense=c.sensitivity>55&&t<c.sensitivity;
+  const disputed=!!r.diagnostics?.disputed?.includes(i+1),lowSense=(c.sensitivity>55&&t<c.sensitivity)||(['ssc','official'].includes(r.fmt)&&r.gfill?.[i]?.[top]<Math.max(62,+c.sensitivity||0)); /* partial or scribbled fill stays flagged */
   if(s>=20&&s>=0.6*t){set(-2,'double');un[i]=true}                 // two real marks: never pick one
   else if(t>=20&&t-s>=20){set(top,'');un[i]=disputed||lowSense||s>=20} // clear single mark
   else if(t>=12&&s<=0.35*t&&t-s>=10&&r.erased?.[i]!==top){set(top,'');un[i]=true} // light pencil: scored, but flagged
@@ -4279,7 +4433,9 @@ async function inspect21(r,c,src,multi){
  if(c.mode==='auto'&&[48,60,64,80].includes(c.nq)&&['grid','table','learned'].includes(r.fmt)){
   D.fallback25=r.fmt;r.fmtWarn=true
  }
- if(c.sensitivity>55)r.ans.forEach((v,i)=>{if(v>=0&&r.gfill?.[i]?.[v]<c.sensitivity)(r.unsure??=[])[i]=true});
+ /* official SSC/HSSC sheets: a chosen bubble that is only partly filled or scribbled is sent to the teacher (the answer itself is not changed) */
+ {const lim=['ssc','official'].includes(r.fmt)?Math.max(62,+c.sensitivity||0):(c.sensitivity>55?c.sensitivity:0);
+  if(lim)r.ans.forEach((v,i)=>{if(v>=0&&r.gfill?.[i]?.[v]<lim)(r.unsure??=[])[i]=true})}
  if(!c.compare)return;
  try{
  const info=await lighting21(src);Object.assign(D,info);
@@ -6683,13 +6839,30 @@ $('rGo26').onclick=()=>{
 /* ===== Universal Custom OMR (V30 add-on). Additive only: wraps analyze(), keyFrom(), preview(); native Canvas 2D, no libraries. ===== */
 (function(){
 'use strict';
-const KEY='omrUniv30',LW=1800,L='ABCDE',msg=(t,cls='')=>{const m=document.getElementById('msg');if(m){m.className=cls;m.textContent=t}},firstPage=async f=>{ /* first page of a photo / scan / PDF as a canvas */
+const KEY='omrUniv30',LIKE_MIN=0.5,LIKE_WARN=0.7,FIT_MIN=0.92,COL_MIN=0.85,LW=1800,L='ABCDE',msg=(t,cls='')=>{const m=document.getElementById('msg');if(m){m.className=cls;m.textContent=t}},firstPage=async f=>{ /* first page of a photo / scan / PDF as a canvas */
  const cv=document.createElement('canvas');
  if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,pg=await pdf.getPage(1),vp=pg.getViewport({scale:2800/Math.max(pg.view[2],pg.view[3])});cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;return {src:cv}}
  let bm;try{bm=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){bm=await createImageBitmap(f)}
  cv.width=bm.width;cv.height=bm.height;cv.getContext('2d').drawImage(bm,0,0);if(bm.close)bm.close();return {src:cv}},isBusy=()=>{const b=document.getElementById('stop');return !!(b&&!b.classList.contains('hide'))},$$=id=>document.getElementById(id),med=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[s.length>>1]:0};
-let UL=null,DET=null;
+let UL=null,DET=null,LIB=[];
 try{UL=JSON.parse(localStorage.getItem(KEY)||'null');if(!UL||!UL.rows||!UL.rows.length)UL=null}catch(e){UL=null}
+try{LIB=JSON.parse(localStorage.getItem(KEY+'lib')||'[]').filter(l=>l&&l.rows&&l.verified)}catch(e){LIB=[]}
+const saveLib=()=>{try{localStorage.setItem(KEY+'lib',JSON.stringify(LIB));return true}catch(e){return false}};
+function printThumb(cv,lay){
+ const c=document.createElement('canvas');c.width=lay.pw;c.height=lay.ph;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0);x.fillStyle='#fff';
+ lay.rows.forEach(row=>row.forEach(p=>{x.beginPath();x.arc(p[0],p[1],lay.r*1.7,0,6.2832);x.fill()}));
+ const tw=160,th=Math.max(8,Math.round(tw*lay.ph/lay.pw)),d=document.createElement('canvas');d.width=tw;d.height=th;const y=d.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';y.drawImage(c,0,0,tw,th);
+ const px=y.getImageData(0,0,tw,th).data,g=new Float32Array(tw*th),o=new Uint8Array(tw*th);for(let i=0;i<tw*th;i++)g[i]=(px[i*4]*299+px[i*4+1]*587+px[i*4+2]*114)/1000;
+ for(let j=0;j<th;j++)for(let i=0;i<tw;i++){let s=0,n=0;for(let v=Math.max(0,j-4);v<=Math.min(th-1,j+4);v++)for(let u=Math.max(0,i-4);u<=Math.min(tw-1,i+4);u++){s+=g[v*tw+u];n++}o[j*tw+i]=Math.max(0,Math.min(234,(s/n-g[j*tw+i])*4))} /* local contrast: shadows do not count */
+ c.width=c.height=d.width=d.height=0;return o}
+/* official SSC/HSSC sheets are known templates: identified automatically, no Master Sheet needed */
+function knownSheet(src){
+ let best=null,bn=0;
+ for(const n of Object.keys(SSCT).map(Number)){let r=null;try{r=officialGuard(src,{key:{length:n}})}catch(e){r=null}
+  if(r&&!r.err&&!grid30(src,r,true)&&(!best||r.fit>best.fit)){best=r;bn=n}if(best&&best.fit>=0.97)break}
+ return best?{n:bn,r:best}:null;
+}
+const corr=(s,m)=>{const n=Math.min(s.length,m.length);let sa=0,sb=0;for(let i=0;i<n;i++){sa+=s[i];sb+=+m[i]*26}sa/=n;sb/=n;let ab=0,aa=0,bb=0;for(let i=0;i<n;i++){const x=s[i]-sa,y=+m[i]*26-sb;ab+=x*y;aa+=x*x;bb+=y*y}return ab/Math.sqrt(aa*bb+1e-9)};
 const free=T=>{try{T.cv.width=T.cv.height=0}catch(e){}};
 
 /* ---- 1. bubble candidates: adaptive threshold, connected parts, ring/solid shape test (circles, ovals, boxes) ---- */
@@ -6777,6 +6950,15 @@ function fitAff(pr,qr){const n=pr.length;let mx=0,my=0,mu=0,mv=0;for(let i=0;i<n
 function fitSim(pr,qr){const n=pr.length;let mx=0,my=0,mu=0,mv=0;for(let i=0;i<n;i++){mx+=pr[i][0];my+=pr[i][1];mu+=qr[i][0];mv+=qr[i][1]}mx/=n;my/=n;mu/=n;mv/=n;
  let re=0,im=0,nn=0;for(let i=0;i<n;i++){const x=pr[i][0]-mx,y=pr[i][1]-my,u=qr[i][0]-mu,v=qr[i][1]-mv;re+=x*u+y*v;im+=x*v-y*u;nn+=x*x+y*y}if(nn<1e-9)return null;re/=nn;im/=nn;
  return {a:re,b:-im,c:im,d:re,e:mu-(re*mx-im*my),f:mv-(im*mx+re*my)}}
+function fitH(pr,qr){ /* perspective (camera angle) transform by least squares on normalised points */
+ const n=pr.length;if(n<10)return null;const nm=a=>{let x=0,y=0;a.forEach(p=>{x+=p[0];y+=p[1]});x/=n;y/=n;let d=0;a.forEach(p=>d+=Math.hypot(p[0]-x,p[1]-y));return {x,y,s:d/n||1}};
+ const P=nm(pr),Q=nm(qr),A=Array.from({length:8},()=>new Array(9).fill(0));
+ for(let i=0;i<n;i++){const x=(pr[i][0]-P.x)/P.s,y=(pr[i][1]-P.y)/P.s,u=(qr[i][0]-Q.x)/Q.s,v=(qr[i][1]-Q.y)/Q.s;
+  for(const [r,t] of [[[x,y,1,0,0,0,-u*x,-u*y],u],[[0,0,0,x,y,1,-v*x,-v*y],v]])for(let j=0;j<8;j++){for(let k=0;k<8;k++)A[j][k]+=r[j]*r[k];A[j][8]+=r[j]*t}}
+ for(let c=0;c<8;c++){let m=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[m][c]))m=r;if(Math.abs(A[m][c])<1e-9)return null;[A[c],A[m]]=[A[m],A[c]];
+  for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<9;k++)A[r][k]-=f*A[c][k]}}
+ const h=A.map((r,i)=>r[8]/r[i]);
+ return (x,y)=>{const X=(x-P.x)/P.s,Y=(y-P.y)/P.s,w=h[6]*X+h[7]*Y+1;return [Q.x+Q.s*(h[0]*X+h[1]*Y+h[2])/w,Q.y+Q.s*(h[3]*X+h[4]*Y+h[5])/w]}}
 function thumb(cv,tr,pw,ph){const tw=32,th=Math.max(8,Math.round(tw*ph/pw)),c=document.createElement('canvas');c.width=tw;c.height=th;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,tw,th);
  x.imageSmoothingQuality='high';x.scale(tw/pw,th/ph);if(tr)x.transform(tr.a,tr.c,tr.b,tr.d,tr.e,tr.f);x.drawImage(cv,0,0);const d=x.getImageData(0,0,tw,th).data,o=new Uint8Array(tw*th);for(let i=0;i<tw*th;i++)o[i]=255-(d[i*4]*299+d[i*4+1]*587+d[i*4+2]*114)/1000;c.width=c.height=0;return o}
 function thumbStr(o){let s='';for(let i=0;i<o.length;i++)s+=Math.min(9,Math.floor(o[i]/26));return s}
@@ -6809,7 +6991,9 @@ function align(lay,P,sm,w,h,cv0){
   if(T2){const sx=Math.hypot(T2.a,T2.c),sy=Math.hypot(T2.b,T2.d);if(!(sx/sy>0.8&&sx/sy<1.25&&Math.abs(T2.a*T2.b+T2.c*T2.d)/(sx*sy)<0.25))T2=fitSim(pr,qr)}
   if(T2)T=T2}
  const det=T.a*T.d-T.b*T.c;if(Math.abs(det)<1e-6)return null;
- const mt=new Array(N).fill(-1),R=new Array(N),base=M.map(m=>ap(T,m.x,m.y));
+ let H=null;
+ {let f=(x,y)=>ap(T,x,y);for(const tf of [0.7,0.6,0.5,0.4,0.4,0.35]){const pr=[],qr=[];for(const m of M){const t=f(m.x,m.y),j=near(t[0],t[1],tf*sm);if(j>=0){pr.push([m.x,m.y]);qr.push([P[j].x,P[j].y])}}const g=fitH(pr,qr);if(!g)break;f=H=g}}
+ const mt=new Array(N).fill(-1),R=new Array(N),base=M.map(m=>H?H(m.x,m.y):ap(T,m.x,m.y));
  M.forEach((m,n)=>{const j=near(base[n][0],base[n][1],0.4*sm);if(j>=0){mt[n]=j;R[n]=[P[j].x-base[n][0],P[j].y-base[n][1]]}});
  const local=(n,idx)=>{const m=M[n],nn=idx.map(q=>[(M[q].x-m.x)**2+(M[q].y-m.y)**2,q]).sort((a,b)=>a[0]-b[0]).slice(0,5);let rx=0,ry=0;nn.forEach(z=>{rx+=R[z[1]][0];ry+=R[z[1]][1]});return nn.length?[rx/nn.length,ry/nn.length]:[0,0]};
  for(let pass=0;pass<4;pass++){const idx=[];mt.forEach((v,n)=>{if(v>=0)idx.push(n)});if(idx.length<4)break;let ch=0;
@@ -6817,7 +7001,7 @@ function align(lay,P,sm,w,h,cv0){
  const idx=[];mt.forEach((v,n)=>{if(v>=0)idx.push(n)});if(idx.length<4)return null;
  const pos=M.map((m,n)=>{if(mt[n]>=0)return [P[mt[n]].x,P[mt[n]].y];const r=local(n,idx);return [base[n][0]+r[0],base[n][1]+r[1]]});
  const ia=T.d/det,ib=-T.b/det,ic=-T.c/det,id=T.a/det,sx=Math.hypot(T.a,T.c),sy=Math.hypot(T.b,T.d);
- return {T,inv:{a:ia,b:ib,c:ic,d:id,e:-(ia*T.e+ib*T.f),f:-(ic*T.e+id*T.f)},fit:idx.length/N,pos,scale:Math.sqrt(Math.abs(det)),warp:Math.max(sx/sy,sy/sx)};
+ return {T,inv:{a:ia,b:ib,c:ic,d:id,e:-(ia*T.e+ib*T.f),f:-(ic*T.e+id*T.f)},fit:idx.length/N,col:Math.min(...Array.from({length:lay.no},(_,k)=>{let a=0,b=0;M.forEach((m,n)=>{if(m.k===k){b++;if(mt[n]>=0)a++}});return b?a/b:0})),pos,scale:Math.sqrt(Math.abs(det)),warp:Math.max(sx/sy,sy/sx)};
 }
 /* ---- 4. first reading of the aligned sheet (the app's own bubble measures); then check() runs relContrast29 / refineBubbles / failCheck29 ---- */
 function readMarks(g,w,h,pos){
@@ -6825,7 +7009,9 @@ function readMarks(g,w,h,pos){
  if(!sp.length)return null;
  const rb=Math.max(3,Math.min(0.8*med(rr),0.34*med(sp))),S=pos.map(row=>row.map(p=>bubbleStats(g,w,h,p[0],p[1],rb))),all=S.flat().filter(Boolean);
  if(all.length<8)return null;
- const base=med(all.map(s=>s.D)),ring=med(all.map(s=>s.R)),ans=[],unsure=[],must=[];
+ /* True/False style (2 options): about half of all bubbles are filled, so the empty level is taken from the lighter bubble of each question */
+ const emp=pos[0].length===2?S.filter(row=>row.every(Boolean)).map(row=>row[0].D<=row[1].D?row[0]:row[1]):all;
+ const base=med(emp.map(s=>s.D)),ring=med(emp.map(s=>s.R)),ans=[],unsure=[],must=[];
  S.forEach((row,i)=>{if(row.some(s=>!s)){ans.push(-1);unsure.push(true);must.push(true);return}
   const st=classifyRow(row,base,ring),m=[];st.forEach((s,k)=>{if(s==='mark')m.push(k)});
   ans.push(m.length===1?m[0]:m.length>1?-2:-1);unsure.push(m.length>1||st.includes('faint')||st.includes('erased'));must.push(false)});
@@ -6841,29 +7027,49 @@ function readSheet(src,lay){
  const T=toGray(src,lay.L),F=sizeFilter(cands(T.g,T.w,T.h)),N=lay.nq*lay.no;
  if(F.P.length<0.3*N){free(T);return {err:`Only ${F.P.length} bubbles were found, the Master layout has ${N}. Retake the photo with the whole sheet in view and even light.`}}
  let A=null;try{A=align(lay,F.P,F.sm,T.w,T.h,T.cv)}catch(e){console.warn(e)}
- if(!A||A.fit<0.5){free(T);return {err:`Sheet could not be aligned to the Master Sheet layout${A?` (only ${Math.round(A.fit*100)}% of the bubbles matched)`:''}. Retake it flat with the whole page visible, or enter the answers by hand.`}}
- const W=warp(T,A,lay);free(T);const {g,w,h}=gdGray(W.cv),M=readMarks(g,w,h,W.pos);
+ if(!A||A.fit<FIT_MIN||A.col<COL_MIN){free(T);return {err:`Sheet could not be aligned to the Master Sheet layout${A?` (only ${Math.round(A.fit*100)}% of the bubbles matched)`:''}. Retake it flat with the whole page visible, or enter the answers by hand.`}}
+ const W=warp(T,A,lay);free(T);
+ const like=lay.pt?corr(printThumb(W.cv,lay),lay.pt):1;window.__like=like;
+ if(like<LIKE_MIN){W.cv.width=W.cv.height=0;return {err:'This sheet does not look like the verified Master Sheet, so no answers were read. Check that you chose the right layout and that the whole page is in the picture.'}}
+ const {g,w,h}=gdGray(W.cv),M=readMarks(g,w,h,W.pos);
  if(!M){W.cv.width=W.cv.height=0;return {err:'The bubbles of this sheet could not be measured. Retake the photo.'}}
  const r={ans:M.ans,unsure:M.unsure,must:M.must.some(Boolean)?M.must:undefined,pos:W.pos,cv:W.cv,fit:A.fit,fmt:'universal',roll:'',rollOk:false,version:'',table:false,more:[]};
  const warns=[];
- if(A.fit<0.8)warns.push(`Alignment confidence is low (${Math.round(A.fit*100)}% of the Master bubbles matched).`);
+ if(A.fit<0.95)warns.push(`Alignment confidence is low (${Math.round(A.fit*100)}% of the Master bubbles matched).`);
+ if(like<LIKE_WARN)warns.push('The printed layout differs from the Master Sheet. Check the marked picture.');
  if(A.warp>1.2)warns.push('The sheet looks stretched or strongly slanted.');
  if(A.scale<0.6||A.scale>1.7)warns.push('The sheet scale differs a lot from the Master Sheet.');
  if(warns.length){r.guard27=warns.join(' ');r.qwarn=warns.join(' ')} /* check() then flags every question for review instead of guessing */
  return r;
 }
 function univAnalyze(src,c){
- if(!UL)return {err:'Universal Custom OMR: upload and lock the Master Sheet layout first.'};
- if(c.key.length!==UL.nq)return {err:`The answer key has ${c.key.length} answers but the locked Master Sheet has ${UL.nq} questions.`};
- return readSheet(src,UL);
+ const n=c.key.length;let off=null;
+ if(SSCT[n]){try{off=officialGuard(src,c)}catch(e){console.warn(e)}if(off&&!off.err)return off}
+ const lays=[UL,...LIB].filter((l,i,a)=>l&&l.verified&&l.nq===n&&a.findIndex(x=>x&&x.id===l.id)===i);
+ if(!lays.length){
+  if(off)return off;
+  if(UL&&!UL.verified)return {err:'This saved Master layout was never verified. Upload the Master Sheet again, check the numbered grid, then lock it.'};
+  return {err:UL?`The answer key has ${n} answers but no verified layout has ${n} questions. Upload and verify the Master Sheet for this paper.`:'Unknown sheet layout. Upload the Master Sheet in the Universal panel, check the numbered grid, then lock it.'};
+ }
+ let best=null,err=null;
+ for(const l of lays){const r=readSheet(src,l);if(r.err){err=err||r;continue}
+  if(!best||r.fit>best.fit){if(best)best.cv.width=best.cv.height=0;best=r}else r.cv.width=r.cv.height=0;
+  if(best.fit>=0.97)break}
+ if(best&&off&&best.fit<0.9){best.cv.width=best.cv.height=0;return off}
+ return best||off||err;
 }
 /* ---- 5. Master Sheet panel: upload, detect, preview grid, lock ---- */
 let panel=null;
 function opts(){return {no:+$$('uvNo').value||0,num:$$('uvNum').value,orient:$$('uvOri').value}}
+const canLock=()=>!!(DET&&DET.res&&DET.res.no<=5&&+$$('uvN').value===DET.res.rows.length&&$$('uvOk').checked);
 function ui(){
- const i=$$('uvInfo'),has=!!DET&&!!DET.res;
- $$('uvRedo').disabled=!DET;$$('uvLock').disabled=!has;
- if(UL&&!DET)i.textContent=`Locked Master layout: ${UL.nq} questions × ${UL.no} options. Students are aligned to it automatically.`;
+ const i=$$('uvInfo');
+ $$('uvRedo').disabled=!DET;$$('uvLock').disabled=!canLock();$$('uvCheck').hidden=!(DET&&DET.res);
+ const why=DET&&DET.res&&!canLock()?(+$$('uvN').value!==DET.res.rows.length?`To lock: type the number of questions on your sheet. It must equal the ${DET.res.rows.length} detected.`:!$$('uvOk').checked?'To lock: tick the box after checking the grid.':''):'';$$('uvWhy').textContent=why;
+ const sel=$$('uvLib'),sig=LIB.map(l=>l.id+l.name).join()+'|'+(UL&&UL.id);
+ if(sel.dataset.sig!==sig){sel.dataset.sig=sig;sel.textContent='';const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};add('',LIB.length?'Saved layouts: choose one':'No saved layouts yet');LIB.forEach(l=>add(l.id,`${l.name} (${l.nq} × ${l.no})`));sel.value=UL&&LIB.some(l=>l.id===UL.id)?UL.id:''}
+ if(!DET&&UL&&!UL.verified){i.className='hint bad';i.textContent='A layout saved by the earlier version has not been verified. Upload the Master Sheet again and check it.'}
+ else if(UL&&!DET&&!i.textContent)i.textContent=`Verified layout: ${UL.nq} questions × ${UL.no} options. Students are aligned to it automatically.`;
 }
 function draw(){
  const cv=$$('uvCv'),T=DET.T,k=Math.min(1,900/T.w);cv.width=Math.round(T.w*k);cv.height=Math.round(T.h*k);cv.style.display='block';
@@ -6871,53 +7077,71 @@ function draw(){
  if(!res)return;x.lineWidth=2;x.font='bold '+Math.max(9,Math.round(R*1.1))+'px sans-serif';x.textAlign='center';x.textBaseline='middle';
  res.rows.forEach((r,i)=>{r.forEach((p,j)=>{x.strokeStyle=col[j%10];x.beginPath();x.arc(p.x*k,p.y*k,R,0,6.2832);x.stroke()});
   const a=r[0],b=r[1],lx=a.x*k+(a.x-b.x)*k*0.75,ly=a.y*k+(a.y-b.y)*k*0.75,t=String(i+1);x.lineWidth=3;x.strokeStyle='#fff';x.strokeText(t,lx,ly);x.lineWidth=2;x.fillStyle='#000';x.fillText(t,lx,ly)});
+ x.fillStyle='rgba(120,120,120,.35)';(DET.cut||[]).forEach(q=>x.fillRect(q[0]*k,q[1]*k,(q[2]-q[0])*k,(q[3]-q[1])*k));
  x.strokeStyle='#f00';x.lineWidth=2;res.bad.forEach(p=>{const d=R*0.6;x.beginPath();x.moveTo(p.x*k-d,p.y*k-d);x.lineTo(p.x*k+d,p.y*k+d);x.moveTo(p.x*k+d,p.y*k-d);x.lineTo(p.x*k-d,p.y*k+d);x.stroke()});
 }
 function analyseMaster(){
  if(!DET)return;DET.res=layoutFrom(DET.P,DET.sm,opts());const r=DET.res,i=$$('uvInfo');
  if(!r){i.textContent='No regular rows of bubbles were found. Try another Orientation or Options setting, or a clearer picture.';i.className='hint bad'}
- else{i.className='hint';i.textContent=`Detected ${r.rows.length} questions × ${r.no} options in ${r.nb} block${r.nb>1?'s':''}`+(r.th?`, page tilt ${(r.th*57.3).toFixed(1)}°`:'')+(r.tr?' (options run top-to-bottom)':'')+(r.bad.length?`. ${r.bad.length} irregular bubbles are marked with a red ✗ and ignored.`:'.')+' Check the numbered grid below: colours = options, number = question. If the order is wrong switch "Numbering". Then press Lock.'}
+ else{i.className='hint';i.textContent=`Detected ${r.rows.length} questions × ${r.no} options in ${r.nb} block${r.nb>1?'s':''}`+(r.th?`, page tilt ${(r.th*57.3).toFixed(1)}°`:'')+(r.tr?' (options run top-to-bottom)':'')+(r.bad.length?`. ${r.bad.length} irregular bubbles are marked with a red ✗ and ignored.`:'.')+' Check the numbered grid below: colours = options, number = question. If the order is wrong switch "Numbering". If a roll-number grid or anything else is numbered, drag a box over it to ignore it. "Re-detect" brings ignored areas back.'}
+ $$('uvOk').checked=false;
  draw();ui();
 }
 async function pickMaster(file){
  const i=$$('uvInfo');i.className='hint';i.textContent='Reading the Master Sheet…';
- try{const p=await firstPage(file);if(!p)throw new Error('no page found');if(DET)free(DET.T);
+ try{const p=await firstPage(file);if(!p)throw new Error('no page found');if(DET){free(DET.T);DET=null}$$('uvCv').style.display='none';
+  await new Promise(r=>setTimeout(r,30));const kn=knownSheet(p.src);
+  if(kn){let key='',unk=0;if($$('uvSrc').value==='solved'){try{relContrast29(kn.r,cfg())}catch(e){console.warn(e)}
+     if(kn.r.ans.some(a=>a>=0)){key=kn.r.ans.map(a=>a>=0?L[a]:'?').join(' ');unk=kn.r.ans.filter(a=>a<0).length}}
+   if(p.src.tagName==='CANVAS')p.src.width=p.src.height=0;
+   $$('nq').value=kn.n;$$('nopt').value='4';if(key)$$('key').value=key;['nq','nopt','key'].forEach(id=>$$(id).dispatchEvent(new Event('input',{bubbles:true})));try{preview();save()}catch(e){}
+   ui();i.className='hint';i.textContent=`Recognised: official ${kn.n}-question answer sheet. No Master Sheet or locking is needed for it.`+(key?` The filled bubbles were copied into the answer key${unk?` (${unk} shown as ?)`:''}. Check every letter.`:' Type the answer key.');return}
   DET=detect(p.src,opts());if(p.src.tagName==='CANVAS')p.src.width=p.src.height=0;
   if(DET.err){i.className='hint bad';i.textContent=DET.err;DET=null;ui();return}
-  analyseMaster()}catch(e){i.className='hint bad';i.textContent='Could not read the Master Sheet: '+((e&&e.message)||e);DET=null;ui()}
+  DET.P0=DET.P.slice();DET.cut=[];$$('uvN').value='';analyseMaster()}catch(e){i.className='hint bad';i.textContent='Could not read the Master Sheet: '+((e&&e.message)||e);DET=null;ui()}
 }
 function lockMaster(){
- if(!DET||!DET.res)return;const r=DET.res,i=$$('uvInfo');
+ if(!canLock())return;const r=DET.res,i=$$('uvInfo');
  if(r.no>5){i.className='hint bad';i.textContent=`${r.no} options per question were detected. The answer key supports A–E (up to 5). Set "Options" correctly or use a sheet with 5 or fewer.`;return}
  const T=DET.T,lay={v:1,L:DET.L,pw:T.w,ph:T.h,nq:r.rows.length,no:r.no,sm:DET.sm,r:1.25*DET.sm/2,rows:r.rows.map(row=>row.map(p=>[+p.x.toFixed(1),+p.y.toFixed(1)])),th:thumbStr(thumb(T.cv,null,T.w,T.h))};
+ lay.pt=thumbStr(printThumb(T.cv,lay));
  let key='',unk=0;
  if($$('uvSrc').value==='solved'){ // read the filled bubbles of the Master with the same measures as every student sheet
   const pos=lay.rows.map(row=>row.map(p=>[p[0],p[1],lay.r])),cv=document.createElement('canvas');cv.width=T.w;cv.height=T.h;cv.getContext('2d',{willReadFrequently:true}).drawImage(T.cv,0,0);
   const {g,w,h}=gdGray(cv),M=readMarks(g,w,h,pos);
-  if(M){const rr={ans:M.ans.slice(),unsure:M.unsure.slice(),pos,cv,fmt:'universal'};try{relContrast29(rr,cfg())}catch(e){console.warn(e)}
+  if(M){const rr={ans:M.ans.slice(),unsure:M.unsure.slice(),pos,cv,fmt:'universal'};try{markReview(rr)}catch(e){console.warn(e)}try{relContrast29(rr,cfg())}catch(e){console.warn(e)}
    key=rr.ans.map(a=>a>=0?L[a]:'?').join(' ');unk=rr.ans.filter(a=>a<0).length}
   cv.width=cv.height=0}
- UL=lay;try{localStorage.setItem(KEY,JSON.stringify(lay))}catch(e){}
+ lay.verified=Date.now();lay.id='L'+lay.verified;lay.name=($$('uvName').value.trim()||$$('title')?.value?.trim()||'Layout '+(LIB.length+1)).slice(0,40);
+ UL=lay;LIB=[lay,...LIB.filter(l=>l.name!==lay.name)].slice(0,12);const kept=saveLib();try{localStorage.setItem(KEY,JSON.stringify(lay))}catch(e){}
+ if(!kept)msg('This layout works now but could not be saved for later (browser storage is full).','warn');$$('uvName').value='';
  free(T);DET=null;$$('uvCv').style.display='none';
  $$('nq').value=lay.nq;$$('nopt').value=lay.no>=5?'5':'4';if(key)$$('key').value=key;
  ['nq','nopt','key'].forEach(id=>$$(id).dispatchEvent(new Event('input',{bubbles:true})));
  try{preview();save()}catch(e){}
- i.className='hint';i.textContent=`Locked: ${lay.nq} questions × ${lay.no} options.`+(key?` Answer key read from the Master Sheet${unk?`, but ${unk} question(s) had no single filled bubble (shown as ?). Type them in.`:'. Check it before marking.'}`:' Type the answer key (blank Master).');
+ ui();i.className='hint';i.textContent=`Verified and locked as "${lay.name}": ${lay.nq} questions × ${lay.no} options.`+(key?` Answer key read from the Master Sheet${unk?`, but ${unk} question(s) had no single filled bubble (shown as ?). Type them in.`:'. Check it before marking.'}`:' Type the answer key (blank Master).');
  ui();
 }
 function build(){
  panel=document.createElement('div');panel.id='univPanel';panel.hidden=true;panel.style.cssText='margin-top:12px;padding:10px;border:1px solid #8a8f98;border-radius:10px';
- panel.innerHTML='<b>Universal Custom OMR · Master Sheet</b><p class="hint">Upload or scan one Master Sheet of any layout (circles, ovals or boxes; corner markers not needed). Check the numbered grid, then lock it. Every student sheet is then aligned to it.</p>'
+ panel.innerHTML='<b>Universal Custom OMR · Master Sheet</b><p class="hint">Upload or scan one Master Sheet of any layout (circles, ovals or boxes; corner markers not needed). Official SSC and HSSC sheets are recognised automatically. For any other sheet, check the numbered grid, then lock it.</p>'
+ +'<div class="btns" style="margin:6px 0"><select id="uvLib" aria-label="Saved layouts" style="width:auto"></select></div>'
  +'<div class="btns" style="margin:6px 0"><select id="uvSrc" aria-label="Master type" style="width:auto"><option value="solved">Master = solved answer-key sheet</option><option value="blank">Master = blank sheet (type the key)</option></select>'
  +'<select id="uvNo" aria-label="Options per question" style="width:auto"><option value="0">Options: auto</option><option value="2">2 options</option><option value="3">3 options</option><option value="4">4 options</option><option value="5">5 options</option></select>'
  +'<select id="uvNum" aria-label="Numbering order" style="width:auto"><option value="blk">Number: finish each block top-to-bottom</option><option value="line">Number: across blocks, row by row</option></select>'
  +'<select id="uvOri" aria-label="Orientation" style="width:auto"><option value="auto">Layout: auto</option><option value="rows">Options run left-to-right</option><option value="cols">Options run top-to-bottom</option></select></div>'
  +'<div class="btns" style="margin:6px 0"><button type="button" id="uvPick">Upload / scan Master Sheet</button><input id="uvFile" type="file" accept="image/*,application/pdf" hidden><button type="button" id="uvRedo" disabled>Re-detect</button><button type="button" id="uvLock" class="pri" disabled>Lock layout</button><button type="button" id="uvClear">Unlock / clear</button></div>'
- +'<div id="uvInfo" class="hint" aria-live="polite"></div><canvas id="uvCv" style="display:none;width:100%;max-width:760px;border:1px solid #8a8f98;margin-top:6px"></canvas>';
+ +'<div id="uvInfo" class="hint" aria-live="polite"></div>'
+ +'<div id="uvCheck" hidden style="margin:8px 0"><label for="uvN">Questions on your sheet</label> <input id="uvN" type="number" min="1" max="200" inputmode="numeric" style="width:7em"> <input id="uvName" maxlength="40" placeholder="Name for this layout" aria-label="Name for this layout" style="width:14em"><br><label><input type="checkbox" id="uvOk" style="width:auto"> I checked the numbered grid: every number is on the right question and no other bubbles are numbered</label><div id="uvWhy" class="hint"></div></div><canvas id="uvCv" style="display:none;width:100%;max-width:760px;border:1px solid #8a8f98;margin-top:6px"></canvas>';
  const anchor=$$('presetInfo25');(anchor?anchor:$$('fbPreset').parentElement).insertAdjacentElement('afterend',panel);
  $$('uvPick').onclick=()=>$$('uvFile').click();$$('uvFile').onchange=e=>{if(e.target.files[0])pickMaster(e.target.files[0]);e.target.value=''};
- ['uvNo','uvNum','uvOri'].forEach(id=>$$(id).onchange=()=>analyseMaster());$$('uvRedo').onclick=analyseMaster;$$('uvLock').onclick=lockMaster;
- $$('uvClear').onclick=()=>{if(UL&&!confirm('Remove the locked Master layout?'))return;if(DET)free(DET.T);DET=null;UL=null;try{localStorage.removeItem(KEY)}catch(e){}$$('uvCv').style.display='none';$$('uvInfo').className='hint';$$('uvInfo').textContent='';ui()};
+ ['uvNo','uvNum','uvOri'].forEach(id=>$$(id).onchange=()=>analyseMaster());$$('uvRedo').onclick=()=>{if(DET){DET.P=DET.P0.slice();DET.cut=[];analyseMaster()}};$$('uvLock').onclick=lockMaster;$$('uvN').oninput=ui;$$('uvOk').onchange=ui;
+ $$('uvLib').onchange=e=>{const l=LIB.find(x=>x.id===e.target.value);if(!l)return;if(DET){free(DET.T);DET=null}UL=l;try{localStorage.setItem(KEY,JSON.stringify(l))}catch(x){}$$('uvCv').style.display='none';$$('nq').value=l.nq;$$('nopt').value=l.no>=5?'5':'4';['nq','nopt'].forEach(id=>$$(id).dispatchEvent(new Event('input',{bubbles:true})));$$('uvInfo').textContent='';ui()};
+ {const cv=$$('uvCv');let a=null;const at=e=>{const r=cv.getBoundingClientRect(),k=DET.T.w/r.width;return [(e.clientX-r.left)*k,(e.clientY-r.top)*k]};cv.style.touchAction='none';cv.style.cursor='crosshair';
+  cv.onpointerdown=e=>{if(DET){a=at(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}}};
+  cv.onpointerup=e=>{if(!DET||!a)return;const b=at(e),q=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];a=null;if(q[2]-q[0]<DET.sm||q[3]-q[1]<DET.sm)return;
+   DET.cut.push(q);DET.P=DET.P.filter(p=>!(p.x>=q[0]&&p.x<=q[2]&&p.y>=q[1]&&p.y<=q[3]));analyseMaster()};}
+ $$('uvClear').onclick=()=>{if(UL&&!confirm('Remove the current Master layout'+(UL.name?' "'+UL.name+'"':'')+'?'))return;if(DET)free(DET.T);DET=null;if(UL){LIB=LIB.filter(l=>l.id!==UL.id);saveLib()}UL=null;try{localStorage.removeItem(KEY)}catch(e){}$$('uvCv').style.display='none';$$('uvInfo').className='hint';$$('uvInfo').textContent='';ui()};
 }
 function sync(){
  if(!panel)return;const on=$$('mode').value==='universal';panel.hidden=!on;
@@ -6931,11 +7155,12 @@ function init(){
  build();
  window.univAnalyze30=univAnalyze;
  window.univKey30=async function(file){
-  if(!UL){msg('Universal Custom OMR: lock the Master Sheet layout first, then scan the key sheet.','bad');return}
-  try{const p=await firstPage(file);if(!p)throw new Error('no page found');const r=readSheet(p.src,UL);if(p.src.tagName==='CANVAS')p.src.width=p.src.height=0;
+  try{const p=await firstPage(file);if(!p)throw new Error('no page found');const kn=knownSheet(p.src);
+   if(!kn&&!(UL&&UL.verified)){msg('Universal Custom OMR: verify and lock the Master Sheet layout first, then scan the key sheet.','bad');return}
+   const r=kn?kn.r:readSheet(p.src,UL),nq=kn?kn.n:UL.nq;if(p.src.tagName==='CANVAS')p.src.width=p.src.height=0;
    if(r.err){msg('Key sheet: '+r.err,'bad');return}try{relContrast29(r,cfg())}catch(e){console.warn(e)}
-   const k=r.ans.map(a=>a>=0?L[a]:'?'),unk=k.filter(x=>x==='?').length;r.cv.width=r.cv.height=0;
-   $$('nq').value=UL.nq;$$('key').value=k.join(' ');['nq','key'].forEach(id=>$$(id).dispatchEvent(new Event('input',{bubbles:true})));preview();save();
+   const k=r.ans.map(a=>a>=0?L[a]:'?'),unk=k.filter(x=>x==='?').length;if(r.cv)r.cv.width=r.cv.height=0;
+   $$('nq').value=nq;$$('key').value=k.join(' ');['nq','key'].forEach(id=>$$(id).dispatchEvent(new Event('input',{bubbles:true})));preview();save();
    msg(`Answer key read from ${file.name}: ${k.length} questions`+(unk?`, ${unk} without a single filled bubble (shown as ?). Type them in.`:'. Check it before marking.'),unk?'warn':'ok')}
   catch(e){msg('Could not read the key sheet: '+((e&&e.message)||e),'bad')}
  };
@@ -6945,7 +7170,11 @@ function init(){
    $$('preset25').value='custom';m.value='universal';const a=$$('advBox');if(a)a.open=true;sync();ui();try{preview();save();render()}catch(x){console.warn(x)}return}
   if(m.value==='universal')m.value='auto'},true);
  m.addEventListener('change',sync);setInterval(()=>{try{sync()}catch(e){}},500);sync();ui();
- window.UNIV30={thumb,thumbStr,cands,sizeFilter,layoutFrom,detect,align,readSheet,readMarks,get layout(){return UL},set layout(v){UL=v}};
+ const okLay=l=>!!(l&&Array.isArray(l.rows)&&l.rows.length&&l.verified&&typeof l.id==='string'&&typeof l.name==='string');
+ window.UNIV30={dump(){const lib=LIB.filter(okLay);return lib.length?{lib,cur:UL&&okLay(UL)?UL.id:null}:null},
+  restore(v){let n=0;for(const l of (v&&Array.isArray(v.lib)?v.lib:[])){if(!okLay(l)||LIB.length>=12||LIB.some(x=>x.id===l.id||x.name===l.name))continue;LIB.push(l);n++} // never replaces a layout already on this computer
+   if(n){saveLib();if(!UL){const c=LIB.find(x=>x.id===v.cur);if(c){UL=c;try{localStorage.setItem(KEY,JSON.stringify(c))}catch(e){}}}try{ui()}catch(e){}}return n},
+  knownSheet,corr,thumb,thumbStr,cands,sizeFilter,layoutFrom,detect,align,readSheet,readMarks,get layout(){return UL},set layout(v){UL=v}};
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
@@ -6954,7 +7183,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (()=>{try{
  const w=document.querySelector('.wrap');if(!w||document.getElementById('fbFooter'))return;
  const f=document.createElement('footer');f.id='fbFooter';f.setAttribute('role','contentinfo');
- f.innerHTML='<span><b>FedBuddy</b> — FBISE OMR Checking Software</span><span class="fbSep" aria-hidden="true">|</span><span>Developed by <b>Shahbaz Ali</b> (FFC Grammar School &amp; College, Mirpur Mathelo) • Mentored by <b>Muazzam Khan</b></span><span class="fbSep" aria-hidden="true">|</span><span>Support: <a href="https://wa.me/923073016839" target="_blank" rel="noopener">+92 307 3016839</a> • <a href="mailto:Shahbazffc9@gmail.com">Shahbazffc9@gmail.com</a></span>';
+ f.innerHTML='<span><b>FedBuddy</b> — FBISE OMR Checking Software</span><span class="fbSep" aria-hidden="true">|</span><span>Developed by <b>Shahbaz Ali</b> (FFC Grammar School &amp; College, Mirpur Mathelo) • Mentored by <b>Muazzam Khan</b></span><span class="fbSep" aria-hidden="true">|</span><span>Support: <a href="https://wa.me/923073016893" target="_blank" rel="noopener">+92 307 3016893</a> • <a href="mailto:Shahbazffc9@gmail.com">Shahbazffc9@gmail.com</a></span>';
  w.appendChild(f);
 }catch(e){}})();
 </script>
