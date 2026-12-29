@@ -5,16 +5,16 @@
  * New versions activate immediately (skipWaiting + clients.claim).
  * Bump nothing manually: every push of index.html is picked up on the next online launch.
  */
-const CACHE = 'fedbuddy-omr-v1';
+const CACHE = 'fedbuddy-omr-v6';
 const NETWORK_TIMEOUT_MS = 6000; // slow/flaky connection -> fall back to cache after 6s
 
 const CORE = [
   './',
   './index.html',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
