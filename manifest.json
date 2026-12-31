@@ -3,7 +3,7 @@
   "name": "FedBuddy OMR Checking Software",
   "short_name": "FedBuddy OMR",
   "description": "Offline OMR bubble-sheet checker: scan answer sheets, grade them and export results.",
-  "start_url": "./index.html",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
