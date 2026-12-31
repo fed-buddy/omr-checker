@@ -5,7 +5,7 @@
  * New versions activate immediately (skipWaiting + clients.claim).
  * Bump nothing manually: every push of index.html is picked up on the next online launch.
  */
-const CACHE = 'fedbuddy-omr-v6';
+const CACHE = 'fedbuddy-omr-v9';
 const NETWORK_TIMEOUT_MS = 6000; // slow/flaky connection -> fall back to cache after 6s
 
 const CORE = [
@@ -81,6 +81,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // leave CDN / third-party requests alone
+
+  // The website pages and sitemap are normal pages, not the app
+  if (/\/(about\.html|privacy\.html|terms\.html|404\.html|sitemap\.xml)$/.test(url.pathname)) return;
 
   // Page navigations (opening the app) are all served from index.html
   if (req.mode === 'navigate') {

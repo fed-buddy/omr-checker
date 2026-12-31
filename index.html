@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OMR Checker</title>
+<title>FedBuddy OMR Checker – MCQ OMR Sheet Checking Software for Schools</title>
+<meta name="description" content="Check MCQ OMR bubble sheets with your phone camera, images or PDF. Load the answer key, get marks and export results. Built for FBISE-pattern SSC and HSSC tests.">
+<link rel="canonical" href="https://fed-buddy.github.io/omr-checker/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FedBuddy OMR Checker – MCQ OMR Sheet Checking Software for Schools">
+<meta property="og:description" content="Check MCQ OMR bubble sheets with your phone camera, images or PDF. Load the answer key, get marks and export results. Built for FBISE-pattern SSC and HSSC tests.">
+<meta property="og:url" content="https://fed-buddy.github.io/omr-checker/">
+<meta property="og:image" content="https://fed-buddy.github.io/omr-checker/icon-512.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FedBuddy OMR Checker", "url": "https://fed-buddy.github.io/omr-checker/", "description": "Check MCQ OMR bubble sheets with your phone camera, images or PDF. Load the answer key, get marks and export results. Built for FBISE-pattern SSC and HSSC tests.", "applicationCategory": "EducationalApplication", "operatingSystem": "Web browser", "author": {"@type": "Person", "name": "Shahbaz Ali"}, "publisher": {"@type": "Organization", "name": "FedBuddy"}}</script>
 <meta name="claude:search" content="An offline OMR bubble-sheet checker for teachers. Choose a subject, load the answer key, scan MCQ answer sheets from files or the camera, then view results, print a clean result sheet and export marks. Works like an optical mark recognition grader.">
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -944,7 +952,7 @@ td.act{position:relative;width:1%;text-align:right}
 <div class="row"><button class="big" id="qnPrev">◀ Previous sheet</button><button class="pri big" id="qnNext">Next sheet ▶</button><button class="big" id="qnSkip">Next sheet with no name ▶▶</button></div>
 <p class="hint">Type the name and press <b>Enter</b> to save it and go to the next sheet. <b>Shift + Enter</b> goes back. With a class list, typing a roll number or picking a name fills the other box.</p></div></div>
 
-<footer id="fbFoot26" style="text-align:center;font-size:12px;line-height:1.5;color:var(--mute,#64748b);padding:14px 16px 22px">© 2026 FedBuddy. Developed by Shahbaz Ali, FFC Grammar School &amp; College, Mirpur Mathelo. All rights reserved.</footer>
+<footer id="fbFoot26" style="text-align:center;font-size:12px;line-height:1.5;color:var(--mute,#64748b);padding:14px 16px 22px">© 2026 FedBuddy. Developed by Shahbaz Ali, FFC Grammar School &amp; College, Mirpur Mathelo. All rights reserved. <a href="./about.html" style="color:inherit">About &amp; contact</a></footer>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1926,7 +1934,7 @@ function classifyRow(st,base,rb0){
   return Math.max(d,re[k])>=BR.erase?'erased':'none'});      // no real mark in this row
 }
 /* a check that cannot run must never pass silently: flag every question for review */
-function failCheck29(r,msg){if(!r||!r.ans)return;r.must=r.ans.map(()=>true);r.unsure=r.must.slice();r.qwarn=[r.qwarn,msg].filter(Boolean).join(' ')}
+function failCheck29(r,msg){if(!r||!r.ans)return;r.failed29=true;r.must=r.ans.map(()=>true);r.unsure=r.must.slice();r.qwarn=[r.qwarn,msg].filter(Boolean).join(' ')}
 /* weak-mark review: share of each bubble that is really inked. Only ADDS review flags, never changes an answer. */
 function bubbleCover(r){
  if(!r||!r.pos||!r.pos.length||!r.cv||!r.ans||r.pos.length!==r.ans.length)return null;
@@ -2003,6 +2011,26 @@ function markReview(r){
  r.ans.forEach((a,i)=>{if(a<-1)return;const q=ex[i].map(v=>v/usual),other=Math.max(...q.filter((_,k)=>k!==a));
   if((a>=0&&q[a]<MARK_PART)||other>MARK_SECOND){if(!un[i])n++;un[i]=true;must[i]=true}});
  return n+blanks}
+/* Takes a review flag away again where there is nothing to look at:
+   - one solid answer (ink signal 75% or more) with every other bubble at 10% or less and no dot or ring traced, or
+   - a blank question with no ink signal above 10% and no dot or ring traced.
+   Never changes an answer. Held answers (light, correction fluid) and sheet-level warnings keep their flags. */
+const CLEAR_SOLID=75,CLEAR_EMPTY=10;
+function clearReview(r,c){
+ if(!r||!r.ans||!r.unsure||!r.pos||r.pos.length!==r.ans.length||r.failed29||r.gskip||r.soft30||r.guess27||r.guard27)return 0;
+ if(/Very light shading|PROVISIONAL/.test(r.qwarn||''))return 0;
+ const X=extraInk31(r),C=bubbleCover(r);if(!X||!C)return 0;
+ const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?(s[(n-1)>>1]+s[n>>1])/2:0};
+ const base=C[0].map((_,k)=>med(C.filter((row,i)=>r.ans[i]!==k&&row[k]!=null).map(row=>row[k])));
+ const ex=C.map(row=>row.map((v,k)=>v==null?0:v-base[k])),usual=med(ex.filter((_,i)=>r.ans[i]>=0).map(row=>Math.max(...row)));
+ const trace=v=>v[0]>=EXTRA_DIL||v[1]>=EXTRA_RAW||v[2]>=EXTRA_CORE;let n=0;
+ r.ans.forEach((a,i)=>{
+  if(!r.unsure[i]||a<-1||r.hold?.[i]||(r.white?.[i]>=0&&(c?.fluid||'allow')!=='allow'))return;
+  const g=r.gfill?.[i];
+  if(a>=0){if(!g||g[a]<CLEAR_SOLID||g.some((v,k)=>k!==a&&v>CLEAR_EMPTY)||X[i].some((v,k)=>k!==a&&trace(v)))return}
+  else if((g&&g.some(v=>v>CLEAR_EMPTY))||X[i].some(trace)||!(usual>0.25)||ex[i].some(v=>v/usual>MARK_SECOND))return;
+  r.unsure[i]=false;if(r.must)r.must[i]=false;n++});
+ return n}
 function refineBubbles(r){
  if(!r||!r.pos||!r.pos.length||!r.cv||!r.ans||r.pos.length!==r.ans.length)return r;
  const cv=r.cv,w=cv.width,h=cv.height,im=cv.getContext('2d').getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
@@ -2336,7 +2364,7 @@ async function check(list,RES){
  if(x.mismatch23){r0={err:x.mismatch23,block23:x.mismatch23};break}if(x.ans.length!==c.nq){r0={err:'Question count does not match this page.'};break}
  if(OFFICIAL30.includes(x.fmt||(SSCM[c.mode]?'ssc':''))){const why=grid30(p.src,x,c.qg==='reject');if(why){r0={err:why};break}}
  await inspect21(x,c,p.extra24||p.src,!!r0.more?.length)
- if(!x.guess27&&!x.guard27){try{markReview(x)}catch(e){console.warn(e);failCheck29(x,'Weak-mark check failed. Check every answer.')}try{relContrast29(x,c)}catch(e){console.warn(e);failCheck29(x,'Light-mark check failed. Check every answer.')}}
+ if(!x.guess27&&!x.guard27){try{markReview(x)}catch(e){console.warn(e);failCheck29(x,'Weak-mark check failed. Check every answer.')}try{relContrast29(x,c)}catch(e){console.warn(e);failCheck29(x,'Light-mark check failed. Check every answer.')}try{clearReview(x,c)}catch(e){console.warn(e)}}
  if(x.soft30)failCheck29(x,'Soft photo: every answer is marked for checking. Taking a sharper photo is quicker and safer.');
  if(x.guess27||x.guard27){x.unsure=x.ans.map(()=>true);x.fmtWarn=true;x.qwarn=[x.qwarn,'PROVISIONAL marks: the sheet could not be aligned reliably. Check every answer against the paper.'].filter(Boolean).join(' ')}else if(x.rescued27&&x.fit<0.9)x.qwarn=[x.qwarn,'Dark scan was auto-corrected. Please check this sheet.'].filter(Boolean).join(' ');
  if(p.failed24)x.qwarn=[x.qwarn,'Extra PDF render failed. Review this page.'].filter(Boolean).join(' ')
@@ -3192,7 +3220,7 @@ $('bSlips').onclick=()=>{const V=vis();if(!V.length)return msg('No checked sheet
 
  const ranks=new Map();[...new Set(V.map(r=>r.test))].forEach(t=>rankMap(V.filter(r=>r.test===t)).forEach((k,r)=>ranks.set(r,k)));
  const qgrid=r=>{const key=r.key||c.key,wt=r.white||[],n=r.ans.length,cells=r.ans.map((a,i)=>{const whit=wt[i]>=0&&r.gf==='wrong',let_=a>=0?L[a]:'';let txt,mk,cl;
-   if(r.zero?.[i]&&a===-1&&key[i]!=='DROP')return '<span>Q'+(i+1)+' ZERO</span>';if(['BONUS','DROP'].includes(key[i]))return '<span>Q'+(i+1)+' '+key[i]+'</span>';if(r.hold?.[i])return '<span>Needs review</span>';if(a===-2){txt='2×';mk='✗';cl='x'}else if(whit){txt=let_||'W';mk='✗';cl='x'}else if(a===-1){txt='';mk='–';cl='b'}else{txt=let_;const ok=correct21(r,i);mk=ok?'✓':'✗';cl=ok?'v':'x'}
+   if(r.zero?.[i]&&a===-1&&key[i]!=='DROP')return '<span>Q'+(i+1)+' ZERO</span>';if(['BONUS','DROP'].includes(key[i]))return '<span>Q'+(i+1)+' '+key[i]+'</span>';if(r.hold?.[i])return '<span>Needs review</span>';if(a===-2){txt='2×';mk='✗';cl='x'}else if(whit){txt=let_||'W';mk='✗';cl='x'}else if(a===-1){txt='Blank';mk='–';cl='b'}else{txt=let_;const ok=correct21(r,i);mk=ok?'✓':'✗';cl=ok?'v':'x'}
    return `<span>Q${i+1}: ${txt} <i class="${cl}">${mk}</i></span>`});
   const cols=10,rows=Math.ceil(n/cols),out=[];for(let rw=0;rw<rows;rw++)for(let cc=0;cc<cols;cc++){const ix=cc*rows+rw;out.push(ix<n?cells[ix]:'<span></span>')}
   return `<div class="q${n>60?' dense':''}">${out.join('')}</div>`};
