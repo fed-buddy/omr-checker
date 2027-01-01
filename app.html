@@ -7456,5 +7456,51 @@ html[data-pal="night"] #fbFooter .fbSep{color:rgba(148,163,184,.45)}
  const iv=setInterval(()=>{try{if(mount()||++tries>50)clearInterval(iv)}catch(e){clearInterval(iv)}},200);
 }catch(e){console.error('fbHistV3',e)}})();
 </script>
+<style id="fbSkin">
+/* FedBuddy colour skin: looks only. Delete this one block to get the old look back. */
+@media screen{
+:root,:root[data-pal="slate"]{--acc:#4f46e5;--soft:#eef0ff;--line:#dbe0f5;--mute:#4f5a7a;--ink:#141a35}
+:root[data-pal="night"]{--acc:#8ea2ff;--panel:#141b34;--line:#2c3763;--soft:#1f2852;--mute:#aab4da}
+html body.isadmin,html body:has(#top26){background:radial-gradient(900px 520px at 0% 0%,rgba(124,58,237,.20),transparent 70%),radial-gradient(900px 520px at 100% 8%,rgba(6,182,212,.20),transparent 70%),radial-gradient(900px 600px at 50% 110%,rgba(236,72,153,.14),transparent 70%),#f3f5ff!important;background-attachment:fixed!important}
+html[data-pal="night"] body:has(#top26){background:radial-gradient(900px 520px at 0% 0%,rgba(124,58,237,.35),transparent 70%),radial-gradient(900px 520px at 100% 8%,rgba(6,182,212,.22),transparent 70%),radial-gradient(900px 600px at 50% 110%,rgba(236,72,153,.18),transparent 70%),#0a0f24!important}
+html #top26{background:linear-gradient(100deg,#312e81,#4f46e5 45%,#7c3aed 72%,#0891b2)!important;border:0!important;box-shadow:0 10px 30px -12px rgba(49,46,129,.7)}
+html #top26 .brand26,html #top26 .brand26 *{color:#fff!important}
+html #top26 .ib26{color:#fff!important;background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:12px}
+html #top26 .ib26:hover{background:rgba(255,255,255,.28)!important;transform:translateY(-1px)}
+html main#ws26{position:relative;border:1px solid var(--line)!important;box-shadow:0 30px 60px -30px rgba(49,46,129,.45)!important;overflow:visible}
+html main#ws26::before{content:"";position:absolute;left:18px;right:18px;top:-1px;height:5px;border-radius:0 0 8px 8px;background:linear-gradient(90deg,#7c3aed,#4f46e5,#06b6d4,#22c55e,#f59e0b,#ec4899)}
+html #fbStrip{background:linear-gradient(100deg,rgba(124,58,237,.12),rgba(6,182,212,.12))!important;border:1px solid var(--line)!important}
+html #tabs{background:var(--soft)!important;border:1px solid var(--line)!important}
+html #ind26{background:linear-gradient(100deg,#4f46e5,#7c3aed)!important;box-shadow:0 8px 18px -6px rgba(99,70,230,.75)!important}
+html #tabs button[aria-selected="true"],html #tabs button[aria-selected="true"] *:not(.n){color:#fff!important}
+html #tabs button[aria-selected="true"] .n{box-shadow:0 0 0 2px #fff!important;color:#fff!important}
+html #p-setup label{color:#4338ca;font-weight:700}
+html[data-pal="night"] #p-setup label{color:#b4c0ff}
+html main#ws26 :is(select,input:not([type=checkbox]):not([type=radio]),textarea){border:1.5px solid var(--line)!important}
+html main#ws26 :is(select,input:not([type=checkbox]):not([type=radio]),textarea):focus{border-color:#7c3aed!important;box-shadow:0 0 0 4px rgba(124,58,237,.18)!important;outline:none}
+html main#ws26 .keyhead{color:#4338ca}
+html main#ws26 button.pri:not(:disabled),html main#ws26 [data-go]:not(:disabled){background:linear-gradient(100deg,#4f46e5,#7c3aed)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 10px 22px -10px rgba(99,70,230,.85)!important}
+html main#ws26 button:not(:disabled):not([role=tab]){transition:transform .15s,box-shadow .15s,filter .15s}
+html main#ws26 button:not(:disabled):not([role=tab]):hover{transform:translateY(-2px);filter:brightness(1.07)}
+html #p-check .drop{background:linear-gradient(135deg,rgba(124,58,237,.10),rgba(6,182,212,.12),rgba(34,197,94,.08))!important;border:2.5px dashed #7c3aed!important}
+html footer#fbFooter{background:linear-gradient(100deg,#1e1b4b,#312e81 55%,#164e63)!important;color:#c7d2fe!important;border:0!important}
+html footer#fbFooter b,html footer#fbFooter a{color:#fcd34d!important}
+html #tabs button[aria-selected="true"] :not(.n):not(:has(*)):is([class*="cnt"],[class*="count"],[class*="badge"],[id*="cnt"],[id*="Cnt"],[id*="count"],[id*="Count"]){background:rgba(17,12,60,.45)!important;color:#fff!important}
+html main#ws26 select{background-color:var(--panel)!important;color:var(--ink)!important}
+}
+@media screen and (prefers-reduced-motion:reduce){html main#ws26 button:hover{transform:none!important}}
+</style>
+<style id="fbMobileFix">
+/* phone screens: result cards must grow to fit; camera text must not cover the sheet */
+@media screen and (max-width:1150px){
+html body #ws26 #cards25 tbody tr{height:auto!important}
+html body #ws26 #cards25 thead{display:none!important}
+}
+html #camFrame{height:min(calc(100% - 128px),calc(90vw * 1.4143))}
+html #camHint{padding:6px 10px;font-size:.76rem;line-height:1.3;background:linear-gradient(#000c,#0008)}
+html #camWrap #autoLab{left:50%!important;transform:translateX(-50%);bottom:6px!important;white-space:nowrap;font-size:.85rem}
+html #camStat{bottom:58px}
+html #fbStrip{flex-wrap:wrap;row-gap:6px}
+</style>
 </body>
 </html>
